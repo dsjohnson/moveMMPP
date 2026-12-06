@@ -3,15 +3,16 @@
 ## Benchmark: moveMMPP 'master' (baseline) vs optimized 'devel'
 ##
 ## Installs both versions into isolated libraries under BENCH_WORK (default:
-## tempdir()/mmpp_bench) and runs each in a fresh R process (measuring wall
-## time, R heap peak via gc(), and OS peak RSS via /usr/bin/time -l on macOS
-## or /usr/bin/time -v on Linux).
+## tempdir()/mmpp_bench) and runs each mode in its own fresh R subprocess
+## (measuring wall time as median of 3 reps after warm-up, R heap peak via
+## gc(), and OS peak RSS via /usr/bin/time -l on macOS).
 ##
 ## Checks:
-##   - -2 log L agreement (master vs devel drop=0, drop=1e-8, grad, 1 & 4 thr)
+##   - -2 log L agreement across 3 parameter vectors (rel tol 1e-8):
+##       master vs devel (drop = 0, drop = 1e-8, 1 & 4 threads, grad)
+##   - get_Q() and get_lim_ud() exact agreement (abs tol 1e-10)
 ##   - Full fit_mmpp() MLE agreement (-2ll, par, sqrt(diag(vcov)))
-##   - Speed-up & memory reduction across grids: 400, 2,500, 10,000 cells
-##   - Time-varying Q + L demonstration & gradient verification on devel
+##   - Speed-up & memory reduction across 400, 2,500, 10,000, 40,000 cells
 ###############################################################################
 
 suppressPackageStartupMessages({
@@ -39,8 +40,7 @@ run_cmd <- function(cmd, args, wd = NULL, env = character()) {
 
 master_sha <- run_cmd("git", c("rev-parse", "--short", "master"), wd = repo_root)[1]
 devel_sha <- run_cmd("git", c("rev-parse", "--short", "HEAD"), wd = repo_root)[1]
-cat(sprintf("== Building moveMMPP master (%s) and devel (%s) in %s\n",
-            master_sha, devel_sha, work_dir))
+cat(sprintf("== Building moveMMPP master (%s) and devel (%s)\n", master_sha, devel_sha))
 
 # 1. Install master via detached git worktree
 src_master <- file.path(work_dir, "src_master")
@@ -67,11 +67,10 @@ install_pkg <- function(src, lib) {
 }
 
 install_pkg(src_master, lib_master)
-# Clean any stale .o/.so in working tree before installing devel to lib_devel
+
 src_devel <- file.path(work_dir, "src_devel")
 unlink(src_devel, recursive = TRUE)
 dir.create(src_devel, recursive = TRUE)
-# Copy clean package sources (excluding .git, testing_info, .Rproj.user)
 items <- setdiff(list.files(repo_root, all.files = FALSE), c("testing_info", "moveMMPP.Rproj"))
 for (it in items) {
   file.copy(file.path(repo_root, it), src_devel, recursive = TRUE)
@@ -80,9 +79,12 @@ unlink(list.files(file.path(src_devel, "src"), "\\.(o|so|dll)$", full.names = TR
 install_pkg(src_devel, lib_devel)
 cat("Installed both versions cleanly.\n\n")
 
-# Helper to run an R expression in a clean child process and measure wall time + peak OS RSS (MB)
-run_isolated <- function(lib, script_body, data_rds, res_rds) {
-  script_f <- tempfile("bench_child_", tmpdir = work_dir, fileext = ".R")
+# Run an R snippet in a clean child process, recording wall time, R heap peak, and OS peak RSS
+run_isolated <- function(lib, script_body, in_obj) {
+  data_rds <- tempfile("in_", tmpdir = work_dir, fileext = ".rds")
+  res_rds <- tempfile("out_", tmpdir = work_dir, fileext = ".rds")
+  script_f <- tempfile("child_", tmpdir = work_dir, fileext = ".R")
+  saveRDS(in_obj, data_rds)
   full_code <- paste0(
     ".libPaths(c(", deparse(lib), ", .libPaths()))\n",
     "suppressPackageStartupMessages({ library(moveMMPP); library(terra); library(Matrix) })\n",
@@ -106,27 +108,29 @@ run_isolated <- function(lib, script_body, data_rds, res_rds) {
   }
   rss_line <- grep("maximum resident set size", time_out, value = TRUE)
   rss_mb <- if (length(rss_line)) {
-    as.numeric(sub("^\\s*([0-9]+).*", "\\1", rss_line[1])) / 1024^2
+    as.numeric(sub("^[[:space:]]*([0-9]+).*", "\\1", rss_line[1])) / 1024^2
+  } else {
+    NA_real_
+  }
+  fp_line <- grep("peak memory footprint", time_out, value = TRUE)
+  fp_mb <- if (length(fp_line)) {
+    as.numeric(sub("^[[:space:]]*([0-9]+).*", "\\1", fp_line[1])) / 1024^2
   } else {
     NA_real_
   }
   out <- readRDS(res_rds)
   out$rss_peak_mb <- rss_mb
+  out$footprint_peak_mb <- fp_mb
   out
 }
 
-# Simulate datasets using devel's sparse sim_mmpp so large grids (10,000 cells) don't OOM
 simulate_case <- function(nx, n_ind, max_time, min_obs, seed) {
-  sim_rds <- file.path(work_dir, sprintf("sim_%dx%d.rds", nx, nx))
-  res_rds <- file.path(work_dir, sprintf("sim_out_%dx%d.rds", nx, nx))
-  saveRDS(list(nx = nx, n_ind = n_ind, max_time = max_time, min_obs = min_obs, seed = seed), sim_rds)
   body <- '
     set.seed(IN$seed)
     nx <- IN$nx
     r <- terra::rast(nrows = nx, ncols = nx, xmin = 0, xmax = nx, ymin = 0, ymax = nx)
     nc <- terra::ncell(r)
     xy <- terra::xyFromCell(r, seq_len(nc))
-    # Smooth spatial habitat covariates
     cx <- (xy[, 1] - nx / 2) / (nx / 4)
     cy <- (xy[, 2] - nx / 2) / (nx / 4)
     h1 <- exp(-0.3 * (cx^2 + cy^2)) + 0.25 * rnorm(nc)
@@ -143,7 +147,6 @@ simulate_case <- function(nx, n_ind, max_time, min_obs, seed) {
     sdm <- make_sim_dm(ddl0, mp)
     spar <- make_sim_par(sdm, list(beta_l = c(-0.6, 0.4), beta_q_r = c(-0.2, 0.3), beta_q_m = c(0.6)))
     t0 <- as.POSIXct("2025-01-01 00:00:00", tz = "UTC")
-    # Start animals near center so paths stay realistic
     center_cells <- which(abs(cx) < 1.2 & abs(cy) < 1.2)
     obs_list <- vector("list", IN$n_ind)
     for (k in seq_len(IN$n_ind)) {
@@ -157,11 +160,9 @@ simulate_case <- function(nx, n_ind, max_time, min_obs, seed) {
     rownames(obs) <- NULL
     OUT <- list(obs = obs, h1 = h1, h2 = h2, nx = nx)
   '
-  run_isolated(lib_devel, body, sim_rds, res_rds)
+  run_isolated(lib_devel, body, list(nx = nx, n_ind = n_ind, max_time = max_time, min_obs = min_obs, seed = seed))
 }
 
-# Parameter vectors to evaluate (matching link_l == link_r == "log" for exact apples-to-apples
-# comparison against master, which had a link_r typo in mmpp_ll)
 pars_eval <- list(
   p1 = c(-0.6, 0.4, -0.05, -0.2, 0.3, 0.6),
   p2 = c(-1.0, 0.2,  0.10,  0.3, -0.2, 0.3),
@@ -169,235 +170,186 @@ pars_eval <- list(
 )
 
 cases <- list(
-  list(name = "20x20 (400 cells)",     nx = 20L,  n_ind = 10L, max_time = 28, min_obs = 18L, seed = 1041L, do_fit = TRUE),
-  list(name = "50x50 (2,500 cells)",   nx = 50L,  n_ind = 15L, max_time = 28, min_obs = 20L, seed = 2042L, do_fit = TRUE),
-  list(name = "100x100 (10,000 cells)", nx = 100L, n_ind = 20L, max_time = 28, min_obs = 20L, seed = 3043L, do_fit = FALSE)
+  list(name = "20x20 (400)",       nx = 20L,  n_ind = 10L, max_time = 28, min_obs = 18L, seed = 1041L, do_fit = TRUE),
+  list(name = "50x50 (2,500)",     nx = 50L,  n_ind = 15L, max_time = 28, min_obs = 20L, seed = 2042L, do_fit = TRUE),
+  list(name = "100x100 (10,000)",  nx = 100L, n_ind = 20L, max_time = 28, min_obs = 20L, seed = 3043L, do_fit = FALSE),
+  list(name = "200x200 (40,000)",  nx = 200L, n_ind = 20L, max_time = 28, min_obs = 20L, seed = 4044L, do_fit = FALSE)
 )
 
 lik_rows <- list()
-prep_rows <- list()
 fit_rows <- list()
+
+prep_snippet <- '
+  nx <- IN$nx
+  r <- terra::rast(nrows = nx, ncols = nx, xmin = 0, xmax = nx, ymin = 0, ymax = nx)
+  r_cov <- c(terra::setValues(r, IN$h1), terra::setValues(r, IN$h2))
+  names(r_cov) <- c("hab1", "hab2")
+  mp <- mmpp_control(
+    lambda = mmpp_model(~ 1 + hab1 + period, link = "log"),
+    q_r = mmpp_model(~ 1 + hab1, link = "log"),
+    q_m = mmpp_model(~ hab2, link = "log"),
+    struc = "mult", norm = TRUE
+  )
+  t0 <- proc.time()[3]
+  proc <- process_data(IN$obs, cell_name = "cell", aug_timestamp = "7 days")
+  ddl <- make_design_data(proc, r_cov)
+  f0 <- fit_mmpp(proc, ddl, model_parameters = mp, fit = FALSE)
+  t_prep <- proc.time()[3] - t0
+  dl <- f0$data_list
+'
 
 for (cs in cases) {
   cat(sprintf("---- Case: %s ----\n", cs$name))
   sim_dat <- simulate_case(cs$nx, cs$n_ind, cs$max_time, cs$min_obs, cs$seed)
   n_obs <- nrow(sim_dat$obs)
-  cat(sprintf("  Simulated %d individuals, %d sightings\n", length(unique(sim_dat$obs$id)), n_obs))
+  in_case <- list(obs = sim_dat$obs, h1 = sim_dat$h1, h2 = sim_dat$h2, nx = cs$nx, pars = pars_eval)
 
-  case_rds <- file.path(work_dir, sprintf("case_%d.rds", cs$nx))
-  saveRDS(list(obs = sim_dat$obs, h1 = sim_dat$h1, h2 = sim_dat$h2, nx = cs$nx, pars = pars_eval), case_rds)
-
-  # --- Master run: prep + likelihood timings ---
-  body_master <- '
-    nx <- IN$nx
-    r <- terra::rast(nrows = nx, ncols = nx, xmin = 0, xmax = nx, ymin = 0, ymax = nx)
-    r_cov <- c(terra::setValues(r, IN$h1), terra::setValues(r, IN$h2))
-    names(r_cov) <- c("hab1", "hab2")
-    mp <- mmpp_control(
-      lambda = mmpp_model(~ 1 + hab1 + period, link = "log"),
-      q_r = mmpp_model(~ 1 + hab1, link = "log"),
-      q_m = mmpp_model(~ hab2, link = "log"),
-      struc = "mult", norm = TRUE
-    )
-    t0 <- proc.time()[3]
-    proc <- process_data(IN$obs, cell_name = "cell", aug_timestamp = "7 days")
-    ddl <- make_design_data(proc, r_cov)
-    f0 <- fit_mmpp(proc, ddl, model_parameters = mp, fit = FALSE)
-    t_prep <- proc.time()[3] - t0
-    dl <- f0$data_list
-    dl_size_mb <- as.numeric(object.size(dl)) / 1024^2
-
-    # Warm-up + timed evals
+  # Master isolated run (likelihood + Q + UD)
+  r_m <- run_isolated(lib_master, paste0(prep_snippet, '
     invisible(mmpp_ll(IN$pars[[1]], dl))
     vals <- numeric(length(IN$pars))
     times <- numeric(length(IN$pars))
     for (k in seq_along(IN$pars)) {
-      t1 <- proc.time()[3]
-      vals[k] <- mmpp_ll(IN$pars[[k]], dl)
-      times[k] <- proc.time()[3] - t1
+      reps <- replicate(3, { t1 <- proc.time()[3]; v <<- mmpp_ll(IN$pars[[k]], dl); proc.time()[3] - t1 })
+      vals[k] <- v
+      times[k] <- median(reps)
     }
-    OUT <- list(t_prep = t_prep, dl_size_mb = dl_size_mb, n_rows = nrow(proc),
-                vals = vals, times = times)
-  '
-  res_m <- run_isolated(lib_master, body_master, case_rds, file.path(work_dir, sprintf("res_m_%d.rds", cs$nx)))
+    f_ref <- list(par = IN$pars[[1]], data_list = dl)
+    Q_diag <- as.numeric(Matrix::diag(get_Q(f_ref)))
+    ud_val <- if (nx <= 100L) get_lim_ud(f_ref)$ud else NULL
+    OUT <- list(t_prep = t_prep, vals = vals, times = times, Q_diag = Q_diag, ud = ud_val)
+  '), in_case)
 
-  # --- Devel run: prep + likelihood + grad timings (1 thr & 4 thr, drop = 0 & drop = 1e-8) ---
-  body_devel <- '
-    nx <- IN$nx
-    r <- terra::rast(nrows = nx, ncols = nx, xmin = 0, xmax = nx, ymin = 0, ymax = nx)
-    r_cov <- c(terra::setValues(r, IN$h1), terra::setValues(r, IN$h2))
-    names(r_cov) <- c("hab1", "hab2")
-    mp <- mmpp_control(
-      lambda = mmpp_model(~ 1 + hab1 + period, link = "log"),
-      q_r = mmpp_model(~ 1 + hab1, link = "log"),
-      q_m = mmpp_model(~ hab2, link = "log"),
-      struc = "mult", norm = TRUE
-    )
-    t0 <- proc.time()[3]
-    proc <- process_data(IN$obs, cell_name = "cell", aug_timestamp = "7 days")
-    ddl <- make_design_data(proc, r_cov)
-    f0 <- fit_mmpp(proc, ddl, model_parameters = mp, fit = FALSE)
-    t_prep <- proc.time()[3] - t0
-    dl <- f0$data_list
-    dl_size_mb <- as.numeric(object.size(dl)) / 1024^2
-
-    run_mode <- function(drop_val, nth, do_grad = FALSE) {
-      d <- dl; d$drop <- drop_val; d$nthreads <- as.integer(nth)
-      if (do_grad) invisible(mmpp_n2ll_grad(IN$pars[[1]], d)) else invisible(mmpp_ll(IN$pars[[1]], d))
+  # Devel isolated runs (separate process per mode for true isolated peak RSS!)
+  mk_devel_body <- function(drop_val, nth, do_grad = FALSE, check_qud = FALSE) {
+    paste0(prep_snippet, sprintf('
+      dl$drop <- %g; dl$nthreads <- %dL
+      eval_fn <- if (%s) function(p) as.numeric(mmpp_n2ll_grad(p, dl)) else function(p) mmpp_ll(p, dl)
+      invisible(eval_fn(IN$pars[[1]]))
       vals <- numeric(length(IN$pars))
       times <- numeric(length(IN$pars))
       for (k in seq_along(IN$pars)) {
-        t1 <- proc.time()[3]
-        vals[k] <- if (do_grad) as.numeric(mmpp_n2ll_grad(IN$pars[[k]], d)) else mmpp_ll(IN$pars[[k]], d)
-        times[k] <- proc.time()[3] - t1
+        reps <- replicate(3, { t1 <- proc.time()[3]; v <<- eval_fn(IN$pars[[k]]); proc.time()[3] - t1 })
+        vals[k] <- v
+        times[k] <- median(reps)
       }
-      list(vals = vals, times = times)
-    }
+      Q_diag <- NULL; ud_val <- NULL
+      if (%s) {
+        f_ref <- list(par = IN$pars[[1]], data_list = dl)
+        Q_diag <- as.numeric(Matrix::diag(get_Q(f_ref)))
+        ud_val <- if (nx <= 100L) get_lim_ud(f_ref)$ud else NULL
+      }
+      OUT <- list(t_prep = t_prep, vals = vals, times = times, Q_diag = Q_diag, ud = ud_val)
+    ', drop_val, nth, if (do_grad) "TRUE" else "FALSE", if (check_qud) "TRUE" else "FALSE"))
+  }
 
-    r_d0_1  <- run_mode(0,    1L, FALSE)
-    r_de_1  <- run_mode(1e-8, 1L, FALSE)
-    r_de_4  <- run_mode(1e-8, 4L, FALSE)
-    r_g_1   <- run_mode(1e-8, 1L, TRUE)
-    r_g_4   <- run_mode(1e-8, 4L, TRUE)
+  r_d0_1 <- run_isolated(lib_devel, mk_devel_body(0,    1L, FALSE, TRUE),  in_case)
+  r_de_1 <- run_isolated(lib_devel, mk_devel_body(1e-8, 1L, FALSE, FALSE), in_case)
+  r_de_4 <- run_isolated(lib_devel, mk_devel_body(1e-8, 4L, FALSE, FALSE), in_case)
+  r_g_4  <- run_isolated(lib_devel, mk_devel_body(1e-8, 4L, TRUE,  FALSE), in_case)
 
-    OUT <- list(
-      t_prep = t_prep, dl_size_mb = dl_size_mb, n_rows = nrow(proc),
-      d0_1 = r_d0_1, de_1 = r_de_1, de_4 = r_de_4, g_1 = r_g_1, g_4 = r_g_4
-    )
-  '
-  res_d <- run_isolated(lib_devel, body_devel, case_rds, file.path(work_dir, sprintf("res_d_%d.rds", cs$nx)))
-
-  rel_d0 <- max(abs(res_d$d0_1$vals - res_m$vals) / pmax(abs(res_m$vals), 1))
-  rel_de <- max(abs(res_d$de_1$vals - res_m$vals) / pmax(abs(res_m$vals), 1))
-  rel_g  <- max(abs(res_d$g_4$vals  - res_m$vals) / pmax(abs(res_m$vals), 1))
-  cat(sprintf("  -2ll max rel diff vs master: drop=0: %.2e | drop=1e-8: %.2e | grad(4t): %.2e\n",
-              rel_d0, rel_de, rel_g))
-  cat(sprintf("  Likelihood median time: master=%.3fs | devel(d0,1t)=%.4fs (%.1fx) | devel(drop,1t)=%.4fs (%.1fx) | devel(drop,4t)=%.4fs (%.1fx) | grad(4t)=%.4fs (%.1fx)\n",
-              median(res_m$times),
-              median(res_d$d0_1$times), median(res_m$times) / median(res_d$d0_1$times),
-              median(res_d$de_1$times), median(res_m$times) / median(res_d$de_1$times),
-              median(res_d$de_4$times), median(res_m$times) / median(res_d$de_4$times),
-              median(res_d$g_4$times),  median(res_m$times) / median(res_d$g_4$times)))
-  cat(sprintf("  Memory (peak RSS / R heap): master=%.1f / %.1f MB | devel=%.1f / %.1f MB\n",
-              res_m$rss_peak_mb, res_m$r_heap_peak_mb, res_d$rss_peak_mb, res_d$r_heap_peak_mb))
+  rel_d0 <- max(abs(r_d0_1$vals - r_m$vals) / pmax(abs(r_m$vals), 1))
+  rel_de <- max(abs(r_de_4$vals - r_m$vals) / pmax(abs(r_m$vals), 1))
+  rel_g  <- max(abs(r_g_4$vals  - r_m$vals) / pmax(abs(r_m$vals), 1))
+  q_diff <- max(abs(r_d0_1$Q_diag - r_m$Q_diag))
+  ud_diff <- if (!is.null(r_m$ud)) max(abs(r_d0_1$ud - r_m$ud)) else NA_real_
 
   lik_rows[[length(lik_rows) + 1L]] <- data.frame(
-    case = cs$name, cells = cs$nx^2, n_obs = n_obs,
-    master_s = median(res_m$times),
-    devel_d0_1t_s = median(res_d$d0_1$times),
-    devel_drop_1t_s = median(res_d$de_1$times),
-    devel_drop_4t_s = median(res_d$de_4$times),
-    devel_grad_1t_s = median(res_d$g_1$times),
-    devel_grad_4t_s = median(res_d$g_4$times),
-    speedup_d0_1t = median(res_m$times) / median(res_d$d0_1$times),
-    speedup_drop_4t = median(res_m$times) / median(res_d$de_4$times),
-    speedup_grad_4t = median(res_m$times) / median(res_d$g_4$times),
-    max_rel_diff_d0 = rel_d0,
-    max_rel_diff_drop = rel_de,
-    max_rel_diff_grad = rel_g,
-    master_rss_mb = res_m$rss_peak_mb,
-    devel_rss_mb = res_d$rss_peak_mb,
-    master_heap_mb = res_m$r_heap_peak_mb,
-    devel_heap_mb = res_d$r_heap_peak_mb,
+    grid = cs$name, cells = cs$nx^2, sightings = n_obs,
+    prep_master_s = r_m$t_prep, prep_devel_s = r_de_1$t_prep,
+    prep_speedup = r_m$t_prep / r_de_1$t_prep,
+    master_s = median(r_m$times),
+    devel_d0_1t_s = median(r_d0_1$times),
+    devel_drop_1t_s = median(r_de_1$times),
+    devel_drop_4t_s = median(r_de_4$times),
+    devel_grad_4t_s = median(r_g_4$times),
+    speedup_1t = median(r_m$times) / median(r_de_1$times),
+    speedup_4t = median(r_m$times) / median(r_de_4$times),
+    speedup_grad_4t = median(r_m$times) / median(r_g_4$times),
+    rel_diff_d0 = rel_d0, rel_diff_drop = rel_de, rel_diff_grad = rel_g,
+    q_max_diff = q_diff, ud_max_diff = ud_diff,
+    master_rss_mb = r_m$rss_peak_mb,
+    devel_1t_rss_mb = r_de_1$rss_peak_mb,
+    devel_4t_rss_mb = r_de_4$rss_peak_mb,
+    master_fp_mb = r_m$footprint_peak_mb,
+    devel_1t_fp_mb = r_de_1$footprint_peak_mb,
+    master_heap_mb = r_m$r_heap_peak_mb,
+    devel_1t_heap_mb = r_de_1$r_heap_peak_mb,
     stringsAsFactors = FALSE
   )
 
-  prep_rows[[length(prep_rows) + 1L]] <- data.frame(
-    case = cs$name, cells = cs$nx^2,
-    master_prep_s = res_m$t_prep, devel_prep_s = res_d$t_prep,
-    prep_speedup = res_m$t_prep / res_d$t_prep,
-    master_dl_mb = res_m$dl_size_mb, devel_dl_mb = res_d$dl_size_mb,
-    stringsAsFactors = FALSE
-  )
+  cat(sprintf("  Accuracy: max rel diff -2ll = %.2e (d0) / %.2e (drop) / %.2e (grad) | Q diff = %.1e | UD diff = %.1e\n",
+              rel_d0, rel_de, rel_g, q_diff, ifelse(is.na(ud_diff), 0, ud_diff)))
+  cat(sprintf("  Speed   : master=%.4fs | devel(1t)=%.4fs (%.1fx) | devel(4t)=%.4fs (%.1fx) | grad(4t)=%.4fs (%.1fx)\n",
+              median(r_m$times), median(r_de_1$times), median(r_m$times)/median(r_de_1$times),
+              median(r_de_4$times), median(r_m$times)/median(r_de_4$times),
+              median(r_g_4$times), median(r_m$times)/median(r_g_4$times)))
+  cat(sprintf("  Memory  : RSS master=%.1f MB -> devel(1t)=%.1f MB (%.0f%%) | Footprint master=%.1f -> devel(1t)=%.1f MB | R heap %.1f -> %.1f MB\n",
+              r_m$rss_peak_mb, r_de_1$rss_peak_mb, 100 * (r_de_1$rss_peak_mb - r_m$rss_peak_mb) / r_m$rss_peak_mb,
+              r_m$footprint_peak_mb, r_de_1$footprint_peak_mb,
+              r_m$r_heap_peak_mb, r_de_1$r_heap_peak_mb))
 
-  # --- Full fit_mmpp benchmark ---
   if (cs$do_fit) {
-    body_fit_m <- '
-      nx <- IN$nx
-      r <- terra::rast(nrows = nx, ncols = nx, xmin = 0, xmax = nx, ymin = 0, ymax = nx)
-      r_cov <- c(terra::setValues(r, IN$h1), terra::setValues(r, IN$h2))
-      names(r_cov) <- c("hab1", "hab2")
-      mp <- mmpp_control(
-        lambda = mmpp_model(~ 1 + hab1 + period, link = "log"),
-        q_r = mmpp_model(~ 1 + hab1, link = "log"),
-        q_m = mmpp_model(~ hab2, link = "log"),
-        struc = "mult", norm = TRUE
-      )
-      proc <- process_data(IN$obs, cell_name = "cell", aug_timestamp = "7 days")
-      ddl <- make_design_data(proc, r_cov)
+    fit_m <- run_isolated(lib_master, paste0(prep_snippet, '
       t0 <- proc.time()[3]
       fit <- suppressMessages(fit_mmpp(proc, ddl, model_parameters = mp, hessian = TRUE))
       t_fit <- proc.time()[3] - t0
-      OUT <- list(
-        t_fit = t_fit, par = fit$par, log_lik = fit$log_lik,
-        se = sqrt(diag(fit$vcov)), conv = fit$opt$convergence,
-        fevals = fit$opt$fevals
-      )
-    '
-    body_fit_d <- function(nth) sprintf('
-      nx <- IN$nx
-      r <- terra::rast(nrows = nx, ncols = nx, xmin = 0, xmax = nx, ymin = 0, ymax = nx)
-      r_cov <- c(terra::setValues(r, IN$h1), terra::setValues(r, IN$h2))
-      names(r_cov) <- c("hab1", "hab2")
-      mp <- mmpp_control(
-        lambda = mmpp_model(~ 1 + hab1 + period, link = "log"),
-        q_r = mmpp_model(~ 1 + hab1, link = "log"),
-        q_m = mmpp_model(~ hab2, link = "log"),
-        struc = "mult", norm = TRUE
-      )
-      proc <- process_data(IN$obs, cell_name = "cell", aug_timestamp = "7 days")
-      ddl <- make_design_data(proc, r_cov)
+      OUT <- list(t_fit = t_fit, par = fit$par, log_lik = fit$log_lik,
+                  se = sqrt(diag(fit$vcov)), conv = fit$opt$convergence)
+    '), in_case)
+
+    fit_d_body <- function(nth) paste0(prep_snippet, sprintf('
       t0 <- proc.time()[3]
       fit <- suppressMessages(fit_mmpp(proc, ddl, model_parameters = mp, hessian = TRUE,
                                        gradient = TRUE, nthreads = %dL))
       t_fit <- proc.time()[3] - t0
-      OUT <- list(
-        t_fit = t_fit, par = fit$par, log_lik = fit$log_lik,
-        se = sqrt(diag(fit$vcov)), conv = fit$opt$convergence,
-        fevals = fit$opt$fevals, gevals = fit$opt$gevals
-      )
-    ', nth)
+      OUT <- list(t_fit = t_fit, par = fit$par, log_lik = fit$log_lik,
+                  se = sqrt(diag(fit$vcov)), conv = fit$opt$convergence)
+    ', nth))
 
-    fm <- run_isolated(lib_master, body_fit_m, case_rds, file.path(work_dir, sprintf("fit_m_%d.rds", cs$nx)))
-    fd1 <- run_isolated(lib_devel, body_fit_d(1L), case_rds, file.path(work_dir, sprintf("fit_d1_%d.rds", cs$nx)))
-    fd4 <- run_isolated(lib_devel, body_fit_d(4L), case_rds, file.path(work_dir, sprintf("fit_d4_%d.rds", cs$nx)))
-
-    cat(sprintf("  Full fit_mmpp(): master=%.2fs (RSS=%.1f MB) | devel(1t)=%.2fs (%.1fx, RSS=%.1f MB) | devel(4t)=%.2fs (%.1fx, RSS=%.1f MB)\n",
-                fm$t_fit, fm$rss_peak_mb,
-                fd1$t_fit, fm$t_fit / fd1$t_fit, fd1$rss_peak_mb,
-                fd4$t_fit, fm$t_fit / fd4$t_fit, fd4$rss_peak_mb))
-    cat(sprintf("    log_lik diff = %.2e | max |par diff| = %.2e | max |SE diff| = %.2e\n",
-                abs(fd4$log_lik - fm$log_lik),
-                max(abs(fd4$par - fm$par)),
-                max(abs(fd4$se - fm$se))))
+    fit_d1 <- run_isolated(lib_devel, fit_d_body(1L), in_case)
+    fit_d4 <- run_isolated(lib_devel, fit_d_body(4L), in_case)
 
     fit_rows[[length(fit_rows) + 1L]] <- data.frame(
-      case = cs$name, cells = cs$nx^2,
-      master_s = fm$t_fit, devel_1t_s = fd1$t_fit, devel_4t_s = fd4$t_fit,
-      speedup_1t = fm$t_fit / fd1$t_fit, speedup_4t = fm$t_fit / fd4$t_fit,
-      ll_diff = abs(fd4$log_lik - fm$log_lik),
-      max_par_diff = max(abs(fd4$par - fm$par)),
-      max_se_diff = max(abs(fd4$se - fm$se)),
-      master_rss_mb = fm$rss_peak_mb, devel_1t_rss_mb = fd1$rss_peak_mb, devel_4t_rss_mb = fd4$rss_peak_mb,
-      master_heap_mb = fm$r_heap_peak_mb, devel_4t_heap_mb = fd4$r_heap_peak_mb,
+      grid = cs$name, cells = cs$nx^2,
+      master_s = fit_m$t_fit, devel_1t_s = fit_d1$t_fit, devel_4t_s = fit_d4$t_fit,
+      speedup_1t = fit_m$t_fit / fit_d1$t_fit,
+      speedup_4t = fit_m$t_fit / fit_d4$t_fit,
+      ll_diff = abs(fit_d4$log_lik - fit_m$log_lik),
+      max_par_diff = max(abs(fit_d4$par - fit_m$par)),
+      max_se_diff = max(abs(fit_d4$se - fit_m$se)),
+      master_rss_mb = fit_m$rss_peak_mb,
+      devel_1t_rss_mb = fit_d1$rss_peak_mb,
+      devel_4t_rss_mb = fit_d4$rss_peak_mb,
+      master_fp_mb = fit_m$footprint_peak_mb,
+      devel_1t_fp_mb = fit_d1$footprint_peak_mb,
+      devel_4t_fp_mb = fit_d4$footprint_peak_mb,
+      master_heap_mb = fit_m$r_heap_peak_mb,
+      devel_4t_heap_mb = fit_d4$r_heap_peak_mb,
       stringsAsFactors = FALSE
     )
+
+    cat(sprintf("  Full fit: master=%.2fs (RSS=%.1f, FP=%.1f MB) | devel(1t)=%.2fs (%.1fx, RSS=%.1f, FP=%.1f MB) | devel(4t)=%.2fs (%.1fx, RSS=%.1f, FP=%.1f MB)\n",
+                fit_m$t_fit, fit_m$rss_peak_mb, fit_m$footprint_peak_mb,
+                fit_d1$t_fit, fit_m$t_fit/fit_d1$t_fit, fit_d1$rss_peak_mb, fit_d1$footprint_peak_mb,
+                fit_d4$t_fit, fit_m$t_fit/fit_d4$t_fit, fit_d4$rss_peak_mb, fit_d4$footprint_peak_mb))
+    cat(sprintf("    MLE agreement: |ll diff| = %.2e | max |par diff| = %.2e | max |SE diff| = %.2e\n",
+                abs(fit_d4$log_lik - fit_m$log_lik),
+                max(abs(fit_d4$par - fit_m$par)),
+                max(abs(fit_d4$se - fit_m$se))))
   }
+  flush.console()
 }
 
-# Clean up temporary worktree
 try(run_cmd("git", c("worktree", "remove", "--force", src_master), wd = repo_root), silent = TRUE)
 
 lik_df <- do.call(rbind, lik_rows)
-prep_df <- do.call(rbind, prep_rows)
 fit_df <- do.call(rbind, fit_rows)
 
-cat("\n=== SUMMARY: LIKELIHOOD & MEMORY ===\n")
+cat("\n=== LIKELIHOOD & MEMORY TABLE ===\n")
 print(lik_df, digits = 4, row.names = FALSE)
-cat("\n=== SUMMARY: DATA PREP ===\n")
-print(prep_df, digits = 4, row.names = FALSE)
-cat("\n=== SUMMARY: FULL fit_mmpp() ===\n")
+cat("\n=== FULL FIT TABLE ===\n")
 print(fit_df, digits = 4, row.names = FALSE)
 
-saveRDS(list(lik = lik_df, prep = prep_df, fit = fit_df),
+saveRDS(list(lik = lik_df, fit = fit_df, master_sha = master_sha, devel_sha = devel_sha),
         file.path(out_dir, "mmpp_bench_results.rds"))
