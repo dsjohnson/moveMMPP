@@ -10,3 +10,4 @@ moveMMPP.Rproj
 src/TMB/*.o
 src/TMB/*.so
 src/TMB/*.dll
+.posit/assistant
