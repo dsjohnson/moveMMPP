@@ -4,17 +4,33 @@
 \alias{get_lim_ud}
 \title{Get the limiting utilization distribution of the CTMC movement process}
 \usage{
-get_lim_ud(fit = NULL, hpd = NULL, method = "lu", ...)
+get_lim_ud(
+  fit = NULL,
+  Q = NULL,
+  period = 1L,
+  hpd = NULL,
+  clip = TRUE,
+  method = NULL,
+  ...
+)
 }
 \arguments{
-\item{fit}{A moveMMPP fitted model object from \verb{\link{fit_mmpp_dir}}.}
+\item{fit}{A moveMMPP fitted model object from \code{\link{fit_mmpp}}.}
 
-\item{hpd}{A vector of probabilities. Will return columns with highest probability area for each specified probability. E.g.,
-\code{hpd=c(0.5, 0.95)} will return 2 extra columns with 50 and 95\% HPD densities.}
+\item{Q}{Optional rate matrix (used directly if \code{fit} is \code{NULL}).}
 
-\item{method}{Method used for eigen decomposition. One of \code{"lu"} or \code{"arpack"}.}
+\item{period}{Period index (1-based) when movement covariates are time-varying. Defaults
+to \code{1L}.}
 
-\item{...}{Extra arguments to pass to \code{\link[rARPACK]{eigs}}}
+\item{hpd}{Optional vector of probabilities for highest-probability-density columns (e.g.
+\code{c(0.5, 0.95)}).}
+
+\item{clip}{Logical. Apply model \code{clip} (if any)? Defaults to \code{TRUE}.}
+
+\item{method}{Eigen/nullspace method: \code{"lu"}, \code{"arpack"}, or \code{"closed"}
+(default for reversible \code{struc = "logistic"} models).}
+
+\item{...}{Extra arguments passed to \code{\link[rARPACK]{eigs}}.}
 }
 \description{
 Get the limiting utilization distribution of the CTMC movement process

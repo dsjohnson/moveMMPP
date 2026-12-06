@@ -8,19 +8,42 @@ make_design_data(
   sighting_data = NULL,
   cell_data,
   rast_mask = NULL,
+  dynamic_q = FALSE,
+  time_covs = NULL,
+  directions = "rook",
   debug = 0,
   ...
 )
 }
 \arguments{
-\item{sighting_data}{---.}
+\item{sighting_data}{Processed sighting data returned by \code{\link{process_data}}, or
+\code{NULL} when constructing static design data for simulation.}
 
-\item{cell_data}{---.}
+\item{cell_data}{Spatial habitat data: a \code{SpatRaster} from \pkg{terra} or a
+\code{POLYGON}/\code{MULTIPOLYGON} \code{sf} object.}
 
-\item{rast_mask}{Raster mask for inaccessible cells when \code{cell_data} is of type \code{SpatRaster} from the \code{terra} package. This is ignored
-if \code{cell_data} is an \code{POLYGON} data frame from the \code{sf} package.}
+\item{rast_mask}{Raster mask for inaccessible cells when \code{cell_data} is a
+\code{SpatRaster}. Ignored for \code{sf} objects.}
 
-\item{debug}{Debugging level: 1-3 mainly for package developers.}
+\item{dynamic_q}{Logical or character vector controlling whether movement design data are
+expanded across time periods to support time-varying covariates in \code{Q}. \code{FALSE}
+(default) keeps \code{q_r} and \code{q_m} time-invariant to minimize memory; \code{TRUE}
+expands both \code{q_r} and \code{q_m} by period; \code{"q_r"} or \code{"q_m"} expands only
+the specified component.}
+
+\item{time_covs}{Optional time-varying covariates to merge onto \code{ddl$lambda} (and onto
+\code{ddl$q_r} / \code{ddl$q_m} when expanded by period). Can be either:
+\itemize{
+\item A named \code{list} of \code{SpatRaster} objects (each with \code{nlyr} equal to
+the number of periods and matching \code{cell_data} geometry), or
+\item A \code{data.frame} containing column \code{period} (for period-level covariates)
+or columns \code{cell} and \code{period} (for cell-by-period covariates).
+}}
+
+\item{directions}{Adjacency directions for \code{SpatRaster} grids (\code{"rook"} or
+\code{"queen"}). Defaults to \code{"rook"}.}
+
+\item{debug}{Debugging level (1-3) for package developers.}
 
 \item{...}{Ignored arguments.}
 }

@@ -1,183 +1,472 @@
 #' @title Fit MMPP movement model to resight data
-#' @param data A processed data frame produced by the function \code{\link{process_data}}
-#' @param ddl A design data list produced by the function \code{\link{make_design_data}}.
-#' @param model_parameters Model formula for the detection and movement portions
-#' of the MMPP model. See `\link{mmpp_control}`
-#' @param pen_fun An optional penalty function. Should be on the scale of a log-prior distribution.
-#' @param hessian Logical. Should the Hessian matrix be calculated to obtain the parameter
-#' variance-covariance matrix.
-#' @param start Optional starting values for the parameter must be a list of the 
-#' form \code{list(beta_l=c(), beta_q_r=c(), beta_q_r=c())}.
-#' @param method Optimization method. See \code{\link[optimx]{optimr}}
+#' @param data A processed data frame produced by \code{\link{process_data}}.
+#' @param ddl A design data list produced by \code{\link{make_design_data}}.
+#' @param model_parameters Model specification from \code{\link{mmpp_control}}.
+#' @param pen_fun Optional log-prior penalty function of \code{par}.
+#' @param hessian Logical. Calculate Hessian and parameter variance-covariance matrix?
+#' @param start Optional named list of starting values
+#'   \code{list(beta_l = ..., beta_q_r = ..., beta_q_m = ...)}.
+#' @param method Optimization method passed to \code{\link[optimx]{optimr}}.
 #' @param fit Logical. Should the likelihood be optimized?
-#' @param eq_prec Precision of the matrix exponential approximation. 
-#' @param debug Integer from 1-4. Opens browser() at various points in the function call. Mostly for 
-#' package developers. 
-#' @param ... Additional arguments passed to the optimization function 
-#' \code{\link[optimx]{optimr}} from the \code{\link[optimx]{optimx-package}}.
-#' @details
-#' Two model forms are available \code{list(lambda=list(form=~1, offset=NULL), q=list(form=~1, offset=~log(1.num_neigh)))}. For the 
-#' \code{q} model you must use \code{offset=0} to not have one. If it is left off, \code{offset=~log(1.num_neigh)))} 
-#' will be used. To use the movement rate form of Hewitt et al. (2023), one must use, e.g., 
-#' `q = list(res_form = ~from_var, mov_form=~to_var, offset=...)`, where `from_var` is a variable
-#' @references Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization approximation enriches continuous-time discrete-space models for animal movement. The Annals of Applied Statistics, 17:740-760.
-#' @author Devin S. Johnson
+#' @param eq_prec Precision of the uniformization matrix exponential approximation. Defaults to
+#'   \code{1.0e-8}.
+#' @param nthreads Number of OpenMP threads used to evaluate independent inter-sighting blocks
+#'   in parallel. Defaults to \code{1}.
+#' @param prune Optional threshold for dropping filtered state probabilities smaller than
+#'   \code{prune * max(phi)} at quadrature steps. \code{0} (default) is exact.
+#' @param drop Probability mass that may be dropped per uniformization step during forward
+#'   propagation (with adaptive relative-accuracy safeguards). Defaults to \code{eq_prec}.
+#'   Use \code{drop = 0} for exact support tracking.
+#' @param gradient Logical. Use the exact analytic gradient (\code{\link{mmpp_n2ll_grad}})
+#'   during optimization and compute the Hessian by central differences of the gradient?
+#'   Defaults to \code{TRUE}.
+#' @param rate_guard Positive safety multiplier rejecting optimizer trial steps whose
+#'   uniformization rate exceeds \code{rate_guard} times the maximum rate accepted so far.
+#'   Defaults to \code{10}; set to \code{Inf} or \code{FALSE} to disable.
+#' @param debug Integer from 1-4 opening \code{browser()} for developers.
+#' @param ... Additional arguments passed to \code{\link[optimx]{optimr}}.
+#' @references Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization
+#'   approximation enriches continuous-time discrete-space models for animal movement.
+#'   The Annals of Applied Statistics, 17:740-760.
+#' @author Devin S. Johnson, Brett T. McClintock
 #' @import optimx dplyr numDeriv
 #' @importFrom stats ppois
 #' @export
-fit_mmpp <- function(data, ddl, 
-                     model_parameters = mmpp_control(), 
-                     pen_fun = NULL,
-                     hessian=TRUE, start=NULL, method="nlminb", fit=TRUE, 
-                     eq_prec=1.0e-8, debug=0, ...){
-  
-  cell <- cellx <- fix <- NULL
-  
-  if(debug==1) browser()
-  
-  cell_idx_df <- select(ddl$q_r, cell, cellx) %>% distinct()
-  data <- data %>% left_join(cell_idx_df, by="cell")
-  
-  dml <- dm_lambda(model_parameters$lambda$form, ddl)
-  dmq_r <- dm_q_r(model_parameters$q_r$form, ddl)
-  dmq_m <- dm_q_m(model_parameters$q_m$form, ddl)
-  
-  data$period <- ifelse(is.na(data$cell), data$period-1, data$period)
-  
-  par_map = list(
-    beta_l = c(1:ncol(dml$X_l)),
-    beta_q_r = c(1:ncol(dmq_r$X_q_r)) + ncol(dml$X_l)
-  )
-  if(ncol(dmq_m$X_q_m)!=0) par_map$beta_q_m = c(1:ncol(dmq_m$X_q_m)) + ncol(dmq_r$X_q_r) + ncol(dml$X_l)
-  
-  ### Initial location probability
-  # delta <- model_parameters$delta
-  # if(is.numeric(delta)){
-  #   if(length(delta) != nrow(walk_data$q_r)) stop("The length of 'delta' vector is not equal to the number of cells.")
-  #   delta <- delta/sum(delta)
-  # }
-  # if(delta=="uniform"){
-  #   delta <- rep(1,nrow(walk_data$q_r))
-  #   delta <- delta/sum(delta)
-  # }
-  
-  ### Link function parameters
-  link_l <- model_parameters$lambda$link
-  link_r <- model_parameters$q_r$link
-  link_m <- model_parameters$q_m$link
-  if(!all(c(link_r,link_m)%in%c("soft_plus","log","logit"))) stop("The 'link' objects in must be either 'soft_plus' or 'log'.")
-  
-  
+fit_mmpp <- function(
+  data,
+  ddl,
+  model_parameters = mmpp_control(),
+  pen_fun = NULL,
+  hessian = TRUE,
+  start = NULL,
+  method = "nlminb",
+  fit = TRUE,
+  eq_prec = 1.0e-8,
+  nthreads = 1,
+  prune = 0,
+  drop = eq_prec,
+  gradient = TRUE,
+  rate_guard = 10,
+  debug = 0,
+  ...
+) {
+  if (debug == 1) browser()
+
+  # Canonical cell map (one row per cell, ordered by cellx)
+  q_r_cells <- ddl$q_r[!duplicated(ddl$q_r$cellx), , drop = FALSE]
+  q_r_cells <- q_r_cells[order(q_r_cells$cellx), , drop = FALSE]
+  ns <- nrow(q_r_cells)
+  np <- as.integer(max(ddl$quad_pts$period, ddl$lambda$period, na.rm = TRUE))
+
+  cell_idx_df <- q_r_cells[, c("cell", "cellx"), drop = FALSE]
+  data <- dplyr::left_join(data, cell_idx_df, by = "cell")
+  data$period <- ifelse(is.na(data$cell), data$period - 1L, data$period)
+
   struc <- model_parameters$struc
-  if(!struc%in%c("mult","add","sde")) stop("The 'struc' object in must be either 'mult' or 'add'.")
-  
-  a_l <- model_parameters$lambda$a
-  a_r <- model_parameters$q_r$a
-  a_m <- model_parameters$q_m$a
-  if(a_l<1 | a_r<1 | a_m<1) stop("The 'a' parameter for the 'soft_plus' link functions must be >1.")
-  
+  if (is.null(struc)) struc <- "mult"
+  if (!struc %in% c("mult", "add", "logistic")) {
+    stop("The 'struc' object must be one of 'mult', 'add', or 'logistic'.")
+  }
+
+  # ---- Build design matrices (supporting static & time-varying covariates) ----
+  # 1. lambda
+  ddl_l <- ddl$lambda[order(ddl$lambda$period, ddl$lambda$cellx), , drop = FALSE]
+  X_l <- dm_lambda(model_parameters$lambda$form, list(lambda = ddl_l))$X_l
+  fix_l <- as.numeric(ddl_l$fix)
+  period_l <- as.integer(ddl_l$period - 1L)
+  cell_l <- as.integer(ddl_l$cellx - 1L)
+  if (is_period_constant(X_l, fix_l, ns, np)) {
+    X_l <- X_l[seq_len(ns), , drop = FALSE]
+    fix_l <- fix_l[seq_len(ns)]
+    period_l <- integer(ns)
+    cell_l <- cell_l[seq_len(ns)]
+    np_l <- 1L
+  } else {
+    np_l <- np
+  }
+
+  # 2. q_r
+  qr_has_per <- "period" %in% names(ddl$q_r) && length(unique(ddl$q_r$period)) > 1L
+  if (qr_has_per) {
+    ddl_qr <- ddl$q_r[order(ddl$q_r$period, ddl$q_r$cellx), , drop = FALSE]
+    if (nrow(ddl_qr) != ns * np) {
+      stop("Time-varying 'ddl$q_r' must have ns * np rows (one per cell and period).")
+    }
+    X_q_r <- dm_q_r(model_parameters$q_r$form, list(q_r = ddl_qr))$X_q_r
+    if (is_period_constant(X_q_r, NULL, ns, np)) {
+      X_q_r <- X_q_r[seq_len(ns), , drop = FALSE]
+      np_q_r <- 1L
+    } else {
+      np_q_r <- np
+    }
+  } else {
+    ddl_qr <- q_r_cells
+    X_q_r <- dm_q_r(model_parameters$q_r$form, list(q_r = ddl_qr))$X_q_r
+    np_q_r <- 1L
+  }
+
+  # 3. q_m (canonical static edge graph from period 1)
+  qm_has_per <- "period" %in% names(ddl$q_m) && length(unique(ddl$q_m$period)) > 1L
+  if (qm_has_per) {
+    q_m_p1 <- ddl$q_m[ddl$q_m$period == min(ddl$q_m$period), , drop = FALSE]
+  } else {
+    q_m_p1 <- ddl$q_m
+  }
+  q_m_p1 <- q_m_p1[order(q_m_p1$from_cellx, q_m_p1$cellx), , drop = FALSE]
+  from_q <- as.integer(q_m_p1$from_cellx - 1L)
+  to_q <- as.integer(q_m_p1$cellx - 1L)
+  from_to <- rbind(from_q, to_q)
+  E <- length(from_q)
+
+  X_q_m_cell <- NULL
+  ud_closed <- FALSE
+  if (struc == "logistic") {
+    X_q_m_cell <- dm_q_cell(model_parameters$q_m$form, list(q_r = ddl_qr))$X_q_m_cell
+    if (qr_has_per && is_period_constant(X_q_m_cell, NULL, ns, np)) {
+      X_q_m_cell <- X_q_m_cell[seq_len(ns), , drop = FALSE]
+      np_q_m <- 1L
+    } else {
+      np_q_m <- if (qr_has_per && ncol(X_q_m_cell) > 0L) np else 1L
+    }
+    if (ncol(X_q_m_cell) == 0L) {
+      X_q_m <- matrix(0, nrow = E, ncol = 0L)
+      np_q_m <- 1L
+    } else if (np_q_m == 1L) {
+      X_q_m <- X_q_m_cell[to_q + 1L, , drop = FALSE] - X_q_m_cell[from_q + 1L, , drop = FALSE]
+    } else {
+      X_q_m <- matrix(0, nrow = E * np, ncol = ncol(X_q_m_cell))
+      colnames(X_q_m) <- colnames(X_q_m_cell)
+      for (p in seq_len(np)) {
+        off_c <- (p - 1L) * ns
+        off_e <- (p - 1L) * E
+        X_q_m[off_e + seq_len(E), ] <-
+          X_q_m_cell[off_c + to_q + 1L, , drop = FALSE] -
+          X_q_m_cell[off_c + from_q + 1L, , drop = FALSE]
+      }
+    }
+    rownames(X_q_m) <- NULL
+    fwd_edges <- paste(from_q, to_q)
+    rev_edges <- paste(to_q, from_q)
+    ud_closed <- all(rev_edges %in% fwd_edges)
+  } else if (qm_has_per) {
+    ddl_qm <- ddl$q_m[order(ddl$q_m$period, ddl$q_m$from_cellx, ddl$q_m$cellx), , drop = FALSE]
+    if (nrow(ddl_qm) != E * np) {
+      stop("Time-varying 'ddl$q_m' must have E * np rows (one per edge and period).")
+    }
+    X_q_m <- dm_q_m(model_parameters$q_m$form, list(q_m = ddl_qm))$X_q_m
+    if (ncol(X_q_m) == 0L || is_period_constant(X_q_m, NULL, E, np)) {
+      X_q_m <- X_q_m[seq_len(E), , drop = FALSE]
+      np_q_m <- 1L
+    } else {
+      np_q_m <- np
+    }
+  } else {
+    ddl_qm <- q_m_p1
+    X_q_m <- dm_q_m(model_parameters$q_m$form, list(q_m = ddl_qm))$X_q_m
+    np_q_m <- 1L
+  }
+  np_q <- max(np_q_r, np_q_m)
+
+  par_map <- list(
+    beta_l = seq_len(ncol(X_l)),
+    beta_q_r = seq_len(ncol(X_q_r)) + ncol(X_l)
+  )
+  if (ncol(X_q_m) != 0L) {
+    par_map$beta_q_m <- seq_len(ncol(X_q_m)) + ncol(X_q_r) + ncol(X_l)
+  }
+
+  # ---- Link and control parameters ----
+  link_l <- if (is.null(model_parameters$lambda$link)) "soft_plus" else model_parameters$lambda$link
+  link_r <- if (is.null(model_parameters$q_r$link)) "soft_plus" else model_parameters$q_r$link
+  link_m <- if (is.null(model_parameters$q_m$link)) "soft_plus" else model_parameters$q_m$link
+  if (struc == "logistic") link_m <- "logistic"
+  if (!link_l %in% c("soft_plus", "log", "logit")) {
+    stop("lambda 'link' must be 'soft_plus', 'log', or 'logit'.")
+  }
+  if (!link_r %in% c("soft_plus", "log", "logit")) {
+    stop("q_r 'link' must be 'soft_plus', 'log', or 'logit'.")
+  }
+  if (!link_m %in% c("soft_plus", "log", "logistic")) {
+    stop("q_m 'link' must be 'soft_plus', 'log', or 'logistic'.")
+  }
+
+  a_l <- if (is.null(model_parameters$lambda$a)) 1 else model_parameters$lambda$a
+  a_r <- if (is.null(model_parameters$q_r$a)) 1 else model_parameters$q_r$a
+  a_m <- if (is.null(model_parameters$q_m$a)) 1 else model_parameters$q_m$a
+  if (a_l < 1 || a_r < 1 || a_m < 1) {
+    stop("The 'a' parameter for 'soft_plus' link functions must be >= 1.")
+  }
+
+  l_l <- if (is.null(model_parameters$lambda$L)) 0 else model_parameters$lambda$L
+  u_l <- if (is.null(model_parameters$lambda$U)) 0 else model_parameters$lambda$U
+  l_r <- if (is.null(model_parameters$q_r$L)) 0 else model_parameters$q_r$L
+  u_r <- if (is.null(model_parameters$q_r$U)) 0 else model_parameters$q_r$U
+
   norm <- model_parameters$norm
-  if(!is.logical(norm)) norm <- TRUE
-  
-  
+  if (is.null(norm) || !is.logical(norm)) norm <- TRUE
+  if (struc %in% c("add", "logistic")) norm <- FALSE
+
+  clip <- if (is.null(model_parameters$clip)) 0 else model_parameters$clip
+  if (clip < 0) clip <- 0
+
+  dt_vec <- as.numeric(data$delta)
+  dt_vec[is.na(dt_vec)] <- 0
+
+  cell_cols <- intersect(c("cell", "cellx", "x", "y"), names(q_r_cells))
   data_list <- list(
     N = as.integer(nrow(data)),
-    ns = as.integer(length(unique(ddl$q_r$cellx))),
-    np = as.integer(max(ddl$quad_pts$period)),
+    ns = as.integer(ns),
+    np = np,
+    np_l = as.integer(np_l),
+    np_q = as.integer(np_q),
+    nthreads = as.integer(nthreads),
+    prune = prune,
+    drop = drop,
     # detection
-    id = data$idx-1,
-    period = as.integer(data$period-1),
-    dt = data$delta,
-    cell = as.integer(data$cellx-1),
-    ### lambda
-    X_l = dml$X_l,
-    fix_l = ddl$lambda$fix,
-    period_l = as.integer(ddl$lambda$period-1),
-    cell_l = as.integer(ddl$lambda$cellx-1),
-    ### Q
-    from = as.integer(ddl$q_m$from_cellx-1),
-    to = as.integer(ddl$q_m$cellx-1),
-    X_q_r = dmq_r$X_q_r,
-    X_q_m = dmq_m$X_q_m,
+    id = as.integer(data$idx - 1L),
+    period = as.integer(data$period - 1L),
+    dt = dt_vec,
+    cell = as.integer(data$cellx - 1L),
+    # lambda
+    X_l = X_l,
+    fix_l = fix_l,
+    period_l = period_l,
+    cell_l = cell_l,
+    # Q
+    from = from_q,
+    to = to_q,
+    from_to = from_to,
+    X_q_r = X_q_r,
+    X_q_m = X_q_m,
+    X_q_m_cell = X_q_m_cell,
+    ud_closed = ud_closed,
     par_map = par_map,
     eq_prec = eq_prec,
     link_l = link_l,
-    link_r=link_r,
-    link_m=link_m,
-    struc=struc,
-    a_l = a_l, 
+    link_r = link_r,
+    link_m = link_m,
+    struc = struc,
+    a_l = a_l,
     a_r = a_r,
     a_m = a_m,
+    l_l = l_l,
+    u_l = u_l,
+    l_r = l_r,
+    u_r = u_r,
     norm = norm,
-    cell_map = ddl$q_r[,c("cell","cellx")]
+    clip = clip,
+    cell_map = as.data.frame(q_r_cells[, cell_cols, drop = FALSE])
   )
-  
-  if(is.null(start$beta_l)) start$beta_l <- rep(0, ncol(dml$X_l))
-  if(is.null(start$beta_q_r)) start$beta_q_r <- rep(0, ncol(dmq_r$X_q_r))
-  if(is.null(start$beta_q_m)) start$beta_q_m <- rep(0, ncol(dmq_m$X_q_m))
+
+  if (is.null(start)) start <- list()
+  if (is.null(start$beta_l)) start$beta_l <- rep(0, ncol(X_l))
+  if (is.null(start$beta_q_r)) start$beta_q_r <- rep(0, ncol(X_q_r))
+  if (is.null(start$beta_q_m)) start$beta_q_m <- rep(0, ncol(X_q_m))
   par_start <- c(start$beta_l, start$beta_q_r, start$beta_q_m)
-  
-  if(is.null(pen_fun)){
-    obj_fun <- function(par, data_list, debug=0, ...){mmpp_ll(par, data_list, debug=0, ...)}
-  } else{
-    obj_fun <- function(par, data_list, debug=0, ...){mmpp_ll(par, data_list, debug=0, ...) - 2*pen_fun(par)}
+
+  pen <- if (is.null(pen_fun)) function(par) 0 else pen_fun
+  use_grad <- isTRUE(gradient) && !("gr" %in% names(list(...)))
+
+  # Cache value + gradient at the last evaluated point so optimisers don't duplicate work
+  cache <- new.env(parent = emptyenv())
+  guard_hit <- if (is.numeric(rate_guard) && is.finite(rate_guard) && rate_guard > 0) {
+    make_mmpp_rate_guard(data_list, rate_guard)
+  } else {
+    function(par) FALSE
   }
-  
-  if(debug==2) browser()
-  
-  # mmpp_ll(start, data_list, debug=1)
-  
-  if(fit){
-    message('Optimizing likelihood...')  
-    if(debug==2) browser()
-    # opt <- nlminb(start=start, objective=mmpp_ll, data_list=data_list, ...)
-    opt <- optimx::optimr(par=par_start, fn=obj_fun, method=method, data_list=data_list, ...)
-    
-    if(opt$convergence!=0){
+
+  gr_fun <- function(par, data_list, ...) {
+    if (!is.null(cache$par) && identical(par, cache$par) && !is.null(cache$g)) {
+      return(cache$g)
+    }
+    if (guard_hit(par)) {
+      cache$par <- par
+      cache$f <- Inf
+      cache$g <- rep(NA_real_, length(par))
+      return(cache$g)
+    }
+    v <- mmpp_n2ll_grad(par, data_list)
+    g <- attr(v, "gradient")
+    if (!is.null(pen_fun)) g <- g - 2 * numDeriv::grad(pen_fun, par)
+    cache$par <- par
+    cache$f <- as.numeric(v) - 2 * pen(par)
+    if (!is.finite(cache$f)) g[] <- NA_real_
+    cache$g <- g
+    g
+  }
+
+  obj_fun <- function(par, data_list, ...) {
+    if (!is.null(cache$par) && identical(par, cache$par)) return(cache$f)
+    if (use_grad) {
+      gr_fun(par, data_list)
+      return(cache$f)
+    }
+    if (guard_hit(par)) return(Inf)
+    as.numeric(mmpp_ll(par, data_list)) - 2 * pen(par)
+  }
+
+  if (debug == 2) browser()
+
+  if (fit) {
+    message("Optimizing likelihood...")
+    opt <- if (use_grad) {
+      optimx::optimr(par = par_start, fn = obj_fun, gr = gr_fun, method = method,
+                     data_list = data_list, ...)
+    } else {
+      optimx::optimr(par = par_start, fn = obj_fun, method = method,
+                     data_list = data_list, ...)
+    }
+
+    if (opt$convergence != 0) {
       message("There was a problem with optimization... See output 'optimx' object.")
-      # return(list(opt=opt, data_list=data_list))
-      # hessian <- FALSE
-      # V <- NULL
     }
-    if(hessian){
-      message('Calculating Hessian and variance-covariance matrices...')  
-      H <- numDeriv::hessian(mmpp_ll, opt$par, data_list=data_list)
-      V <- 2*solve(H)
-    } else{
+    if (hessian) {
+      message("Calculating Hessian and variance-covariance matrices...")
+      H <- if (use_grad) {
+        hess_from_grad(\(b) gr_fun(b, data_list), opt$par)
+      } else {
+        numDeriv::hessian(obj_fun, opt$par, data_list = data_list)
+      }
+      V <- 2 * solve(H)
+    } else {
       V <- NULL
-      H <- NULL 
+      H <- NULL
     }
-  } else{
+  } else {
     hessian <- FALSE
     V <- NULL
-    opt <- list(par=par_start, objective=obj_fun(par_start, data_list))
+    H <- NULL
+    val <- obj_fun(par_start, data_list)
+    opt <- list(par = par_start, value = val, objective = val)
   }
-  
-  if(debug==3) browser()
-  
-  ### Get real lambda values
+
+  if (debug == 3) browser()
+
   par <- as.vector(opt$par)
-  # real <- get_reals(par, V, data_list, ddl, model_parameters)
-  
-  ### Get beta lambda values
   beta <- get_betas(par, V, data_list)
-  
-  if(!hessian) V <- NULL
-  
+
+  if (!hessian) {
+    V <- NULL
+    H <- NULL
+  }
+
+  id_first <- which(c(TRUE, data$idx[-1L] != data$idx[-nrow(data)]))
+  id_info <- data.frame(
+    id = as.character(data$id[id_first]),
+    start = id_first,
+    n = diff(c(id_first, nrow(data) + 1L)),
+    stringsAsFactors = FALSE
+  )
+
   out <- list(
-    # par = c(beta_l,beta_q),
     par = par,
     vcov = V,
-    log_lik = -0.5*opt$value,
-    aic = opt$value + 2*length(par),
+    log_lik = -0.5 * as.numeric(opt$value),
+    aic = as.numeric(opt$value) + 2 * length(par),
+    hessian = if (!is.null(H)) 0.5 * H else NULL,
     results = beta,
     opt = opt,
-    start=par_start,
-    data_list=data_list
+    start = par_start,
+    data_list = data_list,
+    id_info = id_info,
+    pen_fun = pen_fun,
+    model_parameters = model_parameters
   )
-  
-  if(debug==4) browser()
-  
-  return(out)
-  
+  class(out) <- c("mmpp_fit", "list")
+
+  if (debug == 4) browser()
+
+  out
+}
+
+#' @noRd
+is_period_constant <- function(mat, vec = NULL, block_size, np) {
+  if (np <= 1L || nrow(mat) != block_size * np) return(FALSE)
+  if (!is.null(vec)) {
+    v0 <- vec[seq_len(block_size)]
+    na0 <- is.na(v0)
+    for (p in 2:np) {
+      vp <- vec[(p - 1L) * block_size + seq_len(block_size)]
+      if (!identical(na0, is.na(vp))) return(FALSE)
+      if (any(v0[!na0] != vp[!na0])) return(FALSE)
+    }
+  }
+  if (ncol(mat) > 0L) {
+    m0 <- mat[seq_len(block_size), , drop = FALSE]
+    for (p in 2:np) {
+      mp <- mat[(p - 1L) * block_size + seq_len(block_size), , drop = FALSE]
+      if (any(m0 != mp)) return(FALSE)
+    }
+  }
+  TRUE
+}
+
+#' @noRd
+hess_from_grad <- function(gfun, x, eps = 1e-4) {
+  n <- length(x)
+  H <- matrix(0, n, n)
+  for (k in seq_len(n)) {
+    h <- eps * max(abs(x[k]), 1)
+    e <- numeric(n)
+    e[k] <- h
+    H[, k] <- (gfun(x + e) - gfun(x - e)) / (2 * h)
+  }
+  (H + t(H)) / 2
+}
+
+#' @noRd
+make_mmpp_rate_guard <- function(data_list, factor = 10) {
+  amax <- NA_real_
+  obs_cells <- sort(unique(data_list$cell[!is.na(data_list$cell)] + 1L))
+  guard_cells <- NULL
+  if (length(obs_cells)) {
+    from1 <- data_list$from + 1L
+    to1 <- data_list$to + 1L
+    in_obs <- from1 %in% obs_cells | to1 %in% obs_cells
+    guard_cells <- sort(unique(c(obs_cells, from1[in_obs], to1[in_obs])))
+  }
+  function(par) {
+    a <- mmpp_unif_rate(par, data_list, cells = guard_cells)
+    if (is.na(amax)) {
+      amax <<- a
+      return(FALSE)
+    }
+    if (is.finite(a) && a <= factor * amax) {
+      amax <<- max(amax, a)
+      return(FALSE)
+    }
+    TRUE
+  }
+}
+
+#' @noRd
+mmpp_unif_rate <- function(par, data_list, cells = NULL) {
+  a <- tryCatch({
+    lp <- extract_linpreds(par, data_list)
+    ns <- data_list$ns
+    np_q <- if (!is.null(data_list$np_q)) data_list$np_q else 1L
+    np_l <- if (!is.null(data_list$np_l)) data_list$np_l else data_list$np
+    L_mat <- load_L(
+      period_l = data_list$period_l,
+      cell_l = data_list$cell_l,
+      fix_l = data_list$fix_l,
+      Xb_l = lp$Xb_l,
+      ns = ns,
+      np = np_l,
+      link_l = link_code(data_list$link_l),
+      a_l = data_list$a_l,
+      l_l = if (!is.null(data_list$l_l)) data_list$l_l else 0,
+      u_l = if (!is.null(data_list$u_l)) data_list$u_l else 0
+    )
+    max_l <- if (is.null(cells)) max(L_mat) else max(L_mat[cells, , drop = FALSE])
+    max_q <- 0
+    for (p in seq_len(np_q)) {
+      Q <- get_Q(list(par = par, data_list = data_list), period = p)
+      d <- abs(Matrix::diag(Q))
+      mq <- if (is.null(cells)) max(d) else max(d[cells])
+      if (mq > max_q) max_q <- mq
+    }
+    max_q + max_l
+  }, error = function(e) Inf)
+  if (is.na(a)) Inf else a
 }

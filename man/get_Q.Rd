@@ -2,18 +2,23 @@
 % Please edit documentation in R/Q_functions.R
 \name{get_Q}
 \alias{get_Q}
-\title{Get movement transition matrix from fitted moveMMP object}
+\title{Get movement transition matrix from fitted moveMMPP object}
 \usage{
-get_Q(fit, sparse = TRUE)
+get_Q(fit, period = 1L, clip = TRUE, sparse = TRUE)
 }
 \arguments{
-\item{fit}{A moveMMPP fitted model object from \verb{\link{fit_mmpp}}.}
+\item{fit}{A moveMMPP fitted model object from \code{\link{fit_mmpp}}.}
 
-\item{sparse}{Logical. Should the matrix be returned in a sparse format from the \code{Matrix}
-package. Defaults to \code{sparse = TRUE}.}
+\item{period}{Period index (1-based) when movement covariates are time-varying. Defaults
+to \code{1L}.}
+
+\item{clip}{Logical. Apply model \code{clip} (if any)? Defaults to \code{TRUE}.}
+
+\item{sparse}{Logical. Should the matrix be returned in sparse format from the
+\code{Matrix} package? Defaults to \code{TRUE}.}
 }
 \description{
-Get movement transition matrix from fitted moveMMP object
+Get movement transition matrix from fitted moveMMPP object
 }
 \author{
 Devin S. Johnson

@@ -7,10 +7,10 @@
 make_sim_par(sim_dm, par)
 }
 \arguments{
-\item{sim_dm}{A list of design matrices resulting from a call to \code{\link[moveMMPP]{make_sim_dm}}}
+\item{sim_dm}{A list of design matrices resulting from \code{\link{make_sim_dm}}.}
 
-\item{par}{A list corresponding to the coefficients for lambda, Q_m, and Q_r. It must match the
-lengths in \code{sim_dm$par_map}.}
+\item{par}{A list corresponding to the coefficients for \code{beta_l}, \code{beta_q_r}, and
+(optionally) \code{beta_q_m}.}
 }
 \description{
 Create Q and L matrices for MMPP simulation

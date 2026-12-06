@@ -1,7 +1,7 @@
 Package: moveMMPP
 Title: Fit Continuous-Time Markov Modulated Poisson Process Movement Models to Animal Resight Data
-Version: 0.0.0.9034
-Date: July 29, 2026
+Version: 0.0.1.9000
+Date: 2026-12-05
 Authors@R: 
     person("Devin", "Johnson", , "devin.johnson@noaa.gov", role = c("aut", "cre"))
 Description: Using animal resight data, the package functions allow the user to 
@@ -13,10 +13,13 @@ Roxygen: list(markdown = TRUE)
 Depends:
     R (>= 4.1.0), Matrix
 Imports: 
-    dplyr, sf, spdep, tidyr, units, lubridate, optimx, numDeriv, terra, rARPACK
+    dplyr, ggplot2, methods, sf, spdep, tidyr, units, utils, lubridate, optimx, numDeriv, terra, rARPACK
+Suggests:
+    testthat (>= 3.0.0)
 LinkingTo: 
     Rcpp (>= 1.1.0), RcppArmadillo (>= 15.0.2), expQ2
 Remotes: 
     dsjohnson/expQ2
 NeedsCompilation: yes
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.0
+Config/testthat/edition: 3

@@ -52,9 +52,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// clip_Q
+arma::sp_mat clip_Q(const arma::sp_mat& Q, double clip);
+RcppExport SEXP _moveMMPP_clip_Q(SEXP QSEXP, SEXP clipSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type Q(QSEXP);
+    Rcpp::traits::input_parameter< double >::type clip(clipSEXP);
+    rcpp_result_gen = Rcpp::wrap(clip_Q(Q, clip));
+    return rcpp_result_gen;
+END_RCPP
+}
 // load_Q_mult
-arma::sp_mat load_Q_mult(const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, const int& ns, const int& link_r, const int& link_m, const double& a_r, const double& a_m, const bool& norm);
-RcppExport SEXP _moveMMPP_load_Q_mult(SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP nsSEXP, SEXP link_rSEXP, SEXP link_mSEXP, SEXP a_rSEXP, SEXP a_mSEXP, SEXP normSEXP) {
+arma::sp_mat load_Q_mult(const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, const int& ns, const int& link_r, const int& link_m, const double& a_r, const double& a_m, const bool& norm, const double& l_r, const double& u_r, const double& clip);
+RcppExport SEXP _moveMMPP_load_Q_mult(SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP nsSEXP, SEXP link_rSEXP, SEXP link_mSEXP, SEXP a_rSEXP, SEXP a_mSEXP, SEXP normSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP clipSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -67,13 +79,16 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const double& >::type a_r(a_rSEXP);
     Rcpp::traits::input_parameter< const double& >::type a_m(a_mSEXP);
     Rcpp::traits::input_parameter< const bool& >::type norm(normSEXP);
-    rcpp_result_gen = Rcpp::wrap(load_Q_mult(from_to, Xb_q_r, Xb_q_m, ns, link_r, link_m, a_r, a_m, norm));
+    Rcpp::traits::input_parameter< const double& >::type l_r(l_rSEXP);
+    Rcpp::traits::input_parameter< const double& >::type u_r(u_rSEXP);
+    Rcpp::traits::input_parameter< const double& >::type clip(clipSEXP);
+    rcpp_result_gen = Rcpp::wrap(load_Q_mult(from_to, Xb_q_r, Xb_q_m, ns, link_r, link_m, a_r, a_m, norm, l_r, u_r, clip));
     return rcpp_result_gen;
 END_RCPP
 }
 // load_Q_add
-arma::sp_mat load_Q_add(const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, const int& ns, const int& link_r, const int& link_m, const double& a_r, const double& a_m);
-RcppExport SEXP _moveMMPP_load_Q_add(SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP nsSEXP, SEXP link_rSEXP, SEXP link_mSEXP, SEXP a_rSEXP, SEXP a_mSEXP) {
+arma::sp_mat load_Q_add(const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, const int& ns, const int& link_r, const int& link_m, const double& a_r, const double& a_m, const double& l_r, const double& u_r, const double& clip);
+RcppExport SEXP _moveMMPP_load_Q_add(SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP nsSEXP, SEXP link_rSEXP, SEXP link_mSEXP, SEXP a_rSEXP, SEXP a_mSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP clipSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -85,13 +100,16 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const int& >::type link_m(link_mSEXP);
     Rcpp::traits::input_parameter< const double& >::type a_r(a_rSEXP);
     Rcpp::traits::input_parameter< const double& >::type a_m(a_mSEXP);
-    rcpp_result_gen = Rcpp::wrap(load_Q_add(from_to, Xb_q_r, Xb_q_m, ns, link_r, link_m, a_r, a_m));
+    Rcpp::traits::input_parameter< const double& >::type l_r(l_rSEXP);
+    Rcpp::traits::input_parameter< const double& >::type u_r(u_rSEXP);
+    Rcpp::traits::input_parameter< const double& >::type clip(clipSEXP);
+    rcpp_result_gen = Rcpp::wrap(load_Q_add(from_to, Xb_q_r, Xb_q_m, ns, link_r, link_m, a_r, a_m, l_r, u_r, clip));
     return rcpp_result_gen;
 END_RCPP
 }
 // load_L
-arma::mat load_L(const arma::vec& period_l, const arma::vec& cell_l, const arma::vec& fix_l, const arma::vec& Xb_l, const int& ns, const int& np, const int& link_l, const double& a_l);
-RcppExport SEXP _moveMMPP_load_L(SEXP period_lSEXP, SEXP cell_lSEXP, SEXP fix_lSEXP, SEXP Xb_lSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP link_lSEXP, SEXP a_lSEXP) {
+arma::mat load_L(const arma::vec& period_l, const arma::vec& cell_l, const arma::vec& fix_l, const arma::vec& Xb_l, const int& ns, const int& np, const int& link_l, const double& a_l, const double& l_l, const double& u_l);
+RcppExport SEXP _moveMMPP_load_L(SEXP period_lSEXP, SEXP cell_lSEXP, SEXP fix_lSEXP, SEXP Xb_lSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -103,7 +121,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const int& >::type np(npSEXP);
     Rcpp::traits::input_parameter< const int& >::type link_l(link_lSEXP);
     Rcpp::traits::input_parameter< const double& >::type a_l(a_lSEXP);
-    rcpp_result_gen = Rcpp::wrap(load_L(period_l, cell_l, fix_l, Xb_l, ns, np, link_l, a_l));
+    Rcpp::traits::input_parameter< const double& >::type l_l(l_lSEXP);
+    Rcpp::traits::input_parameter< const double& >::type u_l(u_lSEXP);
+    rcpp_result_gen = Rcpp::wrap(load_L(period_l, cell_l, fix_l, Xb_l, ns, np, link_l, a_l, l_l, u_l));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -162,6 +182,135 @@ RcppExport SEXP _moveMMPP_mmpp_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, S
     UNPROTECT(1);
     return rcpp_result_gen;
 }
+// mmpp_n2ll_grad_arma
+Rcpp::List mmpp_n2ll_grad_arma(const Rcpp::IntegerVector& id, const Rcpp::IntegerVector& period, const arma::vec& dt, const Rcpp::IntegerVector& cell, int ns, int np, const arma::vec& Xb_l, const arma::mat& X_l, const arma::vec& fix_l, const Rcpp::IntegerVector& period_l, const Rcpp::IntegerVector& cell_l, int np_l, const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, const arma::mat& X_q_r, const arma::mat& X_q_m, int np_q, double eq_prec, int link_l, double a_l, double l_l, double u_l, int link_r, double a_r, double l_r, double u_r, int link_m, double a_m, int struc, bool norm, double clip, int nthreads, double prune, double drop);
+RcppExport SEXP _moveMMPP_mmpp_n2ll_grad_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, SEXP cellSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP Xb_lSEXP, SEXP X_lSEXP, SEXP fix_lSEXP, SEXP period_lSEXP, SEXP cell_lSEXP, SEXP np_lSEXP, SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP X_q_rSEXP, SEXP X_q_mSEXP, SEXP np_qSEXP, SEXP eq_precSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP, SEXP link_rSEXP, SEXP a_rSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP link_mSEXP, SEXP a_mSEXP, SEXP strucSEXP, SEXP normSEXP, SEXP clipSEXP, SEXP nthreadsSEXP, SEXP pruneSEXP, SEXP dropSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type id(idSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type period(periodSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type dt(dtSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type cell(cellSEXP);
+    Rcpp::traits::input_parameter< int >::type ns(nsSEXP);
+    Rcpp::traits::input_parameter< int >::type np(npSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type Xb_l(Xb_lSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type X_l(X_lSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type fix_l(fix_lSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type period_l(period_lSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type cell_l(cell_lSEXP);
+    Rcpp::traits::input_parameter< int >::type np_l(np_lSEXP);
+    Rcpp::traits::input_parameter< const arma::umat& >::type from_to(from_toSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type Xb_q_r(Xb_q_rSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type Xb_q_m(Xb_q_mSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type X_q_r(X_q_rSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type X_q_m(X_q_mSEXP);
+    Rcpp::traits::input_parameter< int >::type np_q(np_qSEXP);
+    Rcpp::traits::input_parameter< double >::type eq_prec(eq_precSEXP);
+    Rcpp::traits::input_parameter< int >::type link_l(link_lSEXP);
+    Rcpp::traits::input_parameter< double >::type a_l(a_lSEXP);
+    Rcpp::traits::input_parameter< double >::type l_l(l_lSEXP);
+    Rcpp::traits::input_parameter< double >::type u_l(u_lSEXP);
+    Rcpp::traits::input_parameter< int >::type link_r(link_rSEXP);
+    Rcpp::traits::input_parameter< double >::type a_r(a_rSEXP);
+    Rcpp::traits::input_parameter< double >::type l_r(l_rSEXP);
+    Rcpp::traits::input_parameter< double >::type u_r(u_rSEXP);
+    Rcpp::traits::input_parameter< int >::type link_m(link_mSEXP);
+    Rcpp::traits::input_parameter< double >::type a_m(a_mSEXP);
+    Rcpp::traits::input_parameter< int >::type struc(strucSEXP);
+    Rcpp::traits::input_parameter< bool >::type norm(normSEXP);
+    Rcpp::traits::input_parameter< double >::type clip(clipSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+    Rcpp::traits::input_parameter< double >::type prune(pruneSEXP);
+    Rcpp::traits::input_parameter< double >::type drop(dropSEXP);
+    rcpp_result_gen = Rcpp::wrap(mmpp_n2ll_grad_arma(id, period, dt, cell, ns, np, Xb_l, X_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, X_q_r, X_q_m, np_q, eq_prec, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, prune, drop));
+    return rcpp_result_gen;
+END_RCPP
+}
+// mmpp_n2ll_arma
+Rcpp::List mmpp_n2ll_arma(const Rcpp::IntegerVector& id, const Rcpp::IntegerVector& period, const arma::vec& dt, const Rcpp::IntegerVector& cell, int ns, int np, const arma::vec& Xb_l, const arma::vec& fix_l, const Rcpp::IntegerVector& period_l, const Rcpp::IntegerVector& cell_l, int np_l, const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, int np_q, double eq_prec, int link_l, double a_l, double l_l, double u_l, int link_r, double a_r, double l_r, double u_r, int link_m, double a_m, int struc, bool norm, double clip, int nthreads, double prune, double drop);
+RcppExport SEXP _moveMMPP_mmpp_n2ll_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, SEXP cellSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP Xb_lSEXP, SEXP fix_lSEXP, SEXP period_lSEXP, SEXP cell_lSEXP, SEXP np_lSEXP, SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP np_qSEXP, SEXP eq_precSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP, SEXP link_rSEXP, SEXP a_rSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP link_mSEXP, SEXP a_mSEXP, SEXP strucSEXP, SEXP normSEXP, SEXP clipSEXP, SEXP nthreadsSEXP, SEXP pruneSEXP, SEXP dropSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type id(idSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type period(periodSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type dt(dtSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type cell(cellSEXP);
+    Rcpp::traits::input_parameter< int >::type ns(nsSEXP);
+    Rcpp::traits::input_parameter< int >::type np(npSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type Xb_l(Xb_lSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type fix_l(fix_lSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type period_l(period_lSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type cell_l(cell_lSEXP);
+    Rcpp::traits::input_parameter< int >::type np_l(np_lSEXP);
+    Rcpp::traits::input_parameter< const arma::umat& >::type from_to(from_toSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type Xb_q_r(Xb_q_rSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type Xb_q_m(Xb_q_mSEXP);
+    Rcpp::traits::input_parameter< int >::type np_q(np_qSEXP);
+    Rcpp::traits::input_parameter< double >::type eq_prec(eq_precSEXP);
+    Rcpp::traits::input_parameter< int >::type link_l(link_lSEXP);
+    Rcpp::traits::input_parameter< double >::type a_l(a_lSEXP);
+    Rcpp::traits::input_parameter< double >::type l_l(l_lSEXP);
+    Rcpp::traits::input_parameter< double >::type u_l(u_lSEXP);
+    Rcpp::traits::input_parameter< int >::type link_r(link_rSEXP);
+    Rcpp::traits::input_parameter< double >::type a_r(a_rSEXP);
+    Rcpp::traits::input_parameter< double >::type l_r(l_rSEXP);
+    Rcpp::traits::input_parameter< double >::type u_r(u_rSEXP);
+    Rcpp::traits::input_parameter< int >::type link_m(link_mSEXP);
+    Rcpp::traits::input_parameter< double >::type a_m(a_mSEXP);
+    Rcpp::traits::input_parameter< int >::type struc(strucSEXP);
+    Rcpp::traits::input_parameter< bool >::type norm(normSEXP);
+    Rcpp::traits::input_parameter< double >::type clip(clipSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+    Rcpp::traits::input_parameter< double >::type prune(pruneSEXP);
+    Rcpp::traits::input_parameter< double >::type drop(dropSEXP);
+    rcpp_result_gen = Rcpp::wrap(mmpp_n2ll_arma(id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, prune, drop));
+    return rcpp_result_gen;
+END_RCPP
+}
+// mmpp_predict_joint_arma
+Rcpp::List mmpp_predict_joint_arma(const Rcpp::IntegerVector& id, const Rcpp::IntegerVector& period, const arma::vec& dt, const Rcpp::IntegerVector& cell, int ns, int np, const arma::vec& Xb_l, const arma::vec& fix_l, const Rcpp::IntegerVector& period_l, const Rcpp::IntegerVector& cell_l, int np_l, const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, int np_q, double eq_prec, double trunc_tol, int link_l, double a_l, double l_l, double u_l, int link_r, double a_r, double l_r, double u_r, int link_m, double a_m, int struc, bool norm, double clip, int nthreads, double drop);
+RcppExport SEXP _moveMMPP_mmpp_predict_joint_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, SEXP cellSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP Xb_lSEXP, SEXP fix_lSEXP, SEXP period_lSEXP, SEXP cell_lSEXP, SEXP np_lSEXP, SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP np_qSEXP, SEXP eq_precSEXP, SEXP trunc_tolSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP, SEXP link_rSEXP, SEXP a_rSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP link_mSEXP, SEXP a_mSEXP, SEXP strucSEXP, SEXP normSEXP, SEXP clipSEXP, SEXP nthreadsSEXP, SEXP dropSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type id(idSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type period(periodSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type dt(dtSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type cell(cellSEXP);
+    Rcpp::traits::input_parameter< int >::type ns(nsSEXP);
+    Rcpp::traits::input_parameter< int >::type np(npSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type Xb_l(Xb_lSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type fix_l(fix_lSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type period_l(period_lSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type cell_l(cell_lSEXP);
+    Rcpp::traits::input_parameter< int >::type np_l(np_lSEXP);
+    Rcpp::traits::input_parameter< const arma::umat& >::type from_to(from_toSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type Xb_q_r(Xb_q_rSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type Xb_q_m(Xb_q_mSEXP);
+    Rcpp::traits::input_parameter< int >::type np_q(np_qSEXP);
+    Rcpp::traits::input_parameter< double >::type eq_prec(eq_precSEXP);
+    Rcpp::traits::input_parameter< double >::type trunc_tol(trunc_tolSEXP);
+    Rcpp::traits::input_parameter< int >::type link_l(link_lSEXP);
+    Rcpp::traits::input_parameter< double >::type a_l(a_lSEXP);
+    Rcpp::traits::input_parameter< double >::type l_l(l_lSEXP);
+    Rcpp::traits::input_parameter< double >::type u_l(u_lSEXP);
+    Rcpp::traits::input_parameter< int >::type link_r(link_rSEXP);
+    Rcpp::traits::input_parameter< double >::type a_r(a_rSEXP);
+    Rcpp::traits::input_parameter< double >::type l_r(l_rSEXP);
+    Rcpp::traits::input_parameter< double >::type u_r(u_rSEXP);
+    Rcpp::traits::input_parameter< int >::type link_m(link_mSEXP);
+    Rcpp::traits::input_parameter< double >::type a_m(a_mSEXP);
+    Rcpp::traits::input_parameter< int >::type struc(strucSEXP);
+    Rcpp::traits::input_parameter< bool >::type norm(normSEXP);
+    Rcpp::traits::input_parameter< double >::type clip(clipSEXP);
+    Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
+    Rcpp::traits::input_parameter< double >::type drop(dropSEXP);
+    rcpp_result_gen = Rcpp::wrap(mmpp_predict_joint_arma(id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec, trunc_tol, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, drop));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 // validate (ensure exported C++ functions exist before calling them)
 static int _moveMMPP_RcppExport_validate(const char* sig) { 
@@ -183,10 +332,14 @@ static const R_CallMethodDef CallEntries[] = {
     {"_moveMMPP_phi_exp_lnG", (DL_FUNC) &_moveMMPP_phi_exp_lnG, 3},
     {"_moveMMPP_logit", (DL_FUNC) &_moveMMPP_logit, 3},
     {"_moveMMPP_soft_plus", (DL_FUNC) &_moveMMPP_soft_plus, 2},
-    {"_moveMMPP_load_Q_mult", (DL_FUNC) &_moveMMPP_load_Q_mult, 9},
-    {"_moveMMPP_load_Q_add", (DL_FUNC) &_moveMMPP_load_Q_add, 8},
-    {"_moveMMPP_load_L", (DL_FUNC) &_moveMMPP_load_L, 8},
+    {"_moveMMPP_clip_Q", (DL_FUNC) &_moveMMPP_clip_Q, 2},
+    {"_moveMMPP_load_Q_mult", (DL_FUNC) &_moveMMPP_load_Q_mult, 12},
+    {"_moveMMPP_load_Q_add", (DL_FUNC) &_moveMMPP_load_Q_add, 11},
+    {"_moveMMPP_load_L", (DL_FUNC) &_moveMMPP_load_L, 10},
     {"_moveMMPP_mmpp_arma", (DL_FUNC) &_moveMMPP_mmpp_arma, 22},
+    {"_moveMMPP_mmpp_n2ll_grad_arma", (DL_FUNC) &_moveMMPP_mmpp_n2ll_grad_arma, 35},
+    {"_moveMMPP_mmpp_n2ll_arma", (DL_FUNC) &_moveMMPP_mmpp_n2ll_arma, 32},
+    {"_moveMMPP_mmpp_predict_joint_arma", (DL_FUNC) &_moveMMPP_mmpp_predict_joint_arma, 32},
     {"_moveMMPP_RcppExport_registerCCallable", (DL_FUNC) &_moveMMPP_RcppExport_registerCCallable, 0},
     {NULL, NULL, 0}
 };

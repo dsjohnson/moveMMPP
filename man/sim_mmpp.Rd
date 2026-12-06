@@ -4,25 +4,44 @@
 \alias{sim_mmpp}
 \title{Simulate a Markov Modulated Poisson Process}
 \usage{
-sim_mmpp(n = 1, max_time, min_obs, Q, L, start_loc = NULL)
+sim_mmpp(
+  n = 1,
+  max_time,
+  min_obs = Inf,
+  Q,
+  L,
+  start_loc = NULL,
+  period_breaks = NULL,
+  start_time = Sys.time()
+)
 }
 \arguments{
-\item{n}{Number of independent simulations}
+\item{n}{Number of independent simulations.}
 
-\item{max_time}{...}
+\item{max_time}{Maximum simulation duration (in days).}
 
-\item{min_obs}{...}
+\item{min_obs}{Stop early once at least \code{min_obs} detections have occurred (set to
+\code{Inf} to simulate for the full \code{max_time}).}
 
-\item{Q}{A movement rate matrix}
+\item{Q}{A movement rate matrix (sparse \code{Matrix} or dense matrix), or a list of rate
+matrices (one per period) for time-inhomogeneous simulation.}
 
-\item{L}{A detection rate vector}
+\item{L}{A detection rate vector of length \code{ns}, or an \code{ns x np} matrix (one
+column per period) for time-inhomogeneous simulation.}
 
-\item{start_loc}{Starting location of the path. If not specified, the limiting distribution
-implied by \code{Q} will be used to randomly select a starting location.}
+\item{start_loc}{Starting cell index (\code{1..ns}). If \code{NULL}, sampled from the
+limiting distribution implied by \code{Q} (period 1 if time-varying).}
+
+\item{period_breaks}{Optional numeric vector of period transition times (in days, length
+\code{np - 1}, strictly inside \code{(0, max_time)}) when simulating time-inhomogeneous
+models. Defaults to equal-length periods over \code{[0, max_time]}.}
+
+\item{start_time}{Origin \code{POSIXct} timestamp for simulated observations. Defaults to
+\code{Sys.time()}.}
 }
 \description{
 Simulate a Markov Modulated Poisson Process
 }
 \author{
-Devin S. Johnson
+Devin S. Johnson, Brett T. McClintock
 }
