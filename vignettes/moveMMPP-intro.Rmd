@@ -1,0 +1,258 @@
+---
+title: "Fitting Static and Time-Varying MMPP Movement Models with moveMMPP"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Fitting Static and Time-Varying MMPP Movement Models with moveMMPP}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 6.5,
+  fig.height = 4.5,
+  dpi = 96
+)
+```
+
+`moveMMPP` fits continuous-time Markov modulated Poisson process (MMPP) movement
+models to opportunistic or community-science animal sightings data. An animal's
+latent location evolves on a discrete spatial grid as a continuous-time Markov
+chain (CTMC) with rate matrix $\mathbf{Q}$, while detections occur as a
+state-dependent Poisson process with rate $\lambda_k$ in cell $k$.
+
+This vignette demonstrates:
+
+1. The basic workflow: data processing, design data creation, model fitting
+   with exact analytic gradients, diagnostics, and path reconstruction.
+2. Extending models to **time-varying covariates** in both detection
+   ($\boldsymbol{\Lambda}$) and movement ($\mathbf{Q}$), model comparison with
+   `AIC()`, and period-specific visualization.
+
+## 1. Basic Workflow (Static Movement & Detection)
+
+We begin by constructing a $12 \times 12$ raster grid with two spatial
+covariates: coastal accessibility (`access`, affecting detection and residency)
+and foraging quality (`habitat`, affecting directional movement).
+
+```{r static-sim}
+library(moveMMPP)
+library(terra)
+
+set.seed(3147)
+nx <- 12L
+r <- rast(nrows = nx, ncols = nx, xmin = 0, xmax = nx, ymin = 0, ymax = nx)
+nc <- ncell(r)
+xy <- xyFromCell(r, seq_len(nc))
+cx <- (xy[, 1] - nx / 2) / (nx / 4)
+cy <- (xy[, 2] - nx / 2) / (nx / 4)
+
+access <- exp(-0.35 * (cx^2 + cy^2)) + 0.2 * rnorm(nc)
+habitat <- sin(cx) * cos(cy) + 0.2 * rnorm(nc)
+r_cov <- c(setValues(r, access), setValues(r, habitat))
+names(r_cov) <- c("access", "habitat")
+```
+
+Next we specify a multiplicative Hewitt-style CTMC model (`struc = "mult"`,
+`norm = TRUE`) with log links, simulate sightings for 8 individuals over 60
+days, and prepare the data for model fitting.
+
+```{r static-fit}
+ddl_sim <- make_design_data(cell_data = r_cov)
+mp_static <- mmpp_control(
+  lambda = mmpp_model(~ 1 + access, link = "log"),
+  q_r = mmpp_model(~ 1 + access, link = "log"),
+  q_m = mmpp_model(~ habitat, link = "log"),
+  struc = "mult",
+  norm = TRUE
+)
+mp_static
+
+sdm <- make_sim_dm(ddl_sim, mp_static)
+spar <- make_sim_par(sdm, list(
+  beta_l = c(-1.4, 0.5),
+  beta_q_r = c(-0.8, 0.3),
+  beta_q_m = 0.7
+))
+
+t0 <- as.POSIXct("2025-01-01 00:00:00", tz = "UTC")
+sim <- sim_mmpp(
+  n = 8, max_time = 60, min_obs = 25,
+  Q = spar$Q, L = spar$L,
+  start_time = t0
+)
+
+proc <- process_data(sim$obs, cell_name = "cell", aug_timestamp = "15 days")
+ddl <- make_design_data(proc, r_cov)
+ddl
+
+fit_static <- fit_mmpp(proc, ddl, model_parameters = mp_static, nthreads = 2)
+summary(fit_static)
+```
+
+Standard extractor methods (`coef()`, `vcov()`, `confint()`, `logLik()`,
+`AIC()`) work directly on `mmpp_fit` objects:
+
+```{r static-extractors}
+cbind(
+  est = coef(fit_static),
+  confint(fit_static)
+)
+```
+
+### Plotting Model Surfaces and Reconstructed Paths
+
+`plot.mmpp_fit()` displays the limiting utilization distribution (`"ud"`),
+estimated cell detection rate (`"detection"`), expected cell residence time
+(`"residence"`), or leaving rate (`"rate"`).
+
+```{r static-plots}
+plot(fit_static, what = "ud")
+plot(fit_static, what = "detection")
+```
+
+To reconstruct animal locations between sightings, use `predict_mmpp()`, which
+runs sparse forward-backward smoothing in parallel across independent
+inter-sighting intervals and returns a sparse `dgCMatrix`:
+
+```{r static-predict}
+aux_ts <- seq(min(proc$timestamp), max(proc$timestamp), by = "2 days")
+pred <- predict_mmpp(fit_static, proc, aux_timestamp = aux_ts, nthreads = 2)
+pred
+
+ud <- get_lim_ud(fit_static, hpd = c(0.5, 0.95))
+plot(pred, id = c(1, 2), facet = TRUE, bg = ud)
+```
+
+## 2. Time-Varying Covariates in `Q` and `L`
+
+In multi-season or multi-year community sightings datasets, both observer
+effort ($\lambda$) and animal movement preferences or residency rates
+($\mathbf{Q}$) often vary across time periods. `moveMMPP` supports piecewise
+constant time-inhomogeneous rates across the grid periods created by
+`process_data(..., aug_timestamp = ...)`.
+
+Here we simulate a 1-year, 4-quarter dataset where:
+
+- `effort` varies seasonally and spatially (affecting `lambda`), and
+- `sst` (a north-south seasonal gradient) shifts across quarters (affecting
+  both `q_r` and `q_m`).
+
+```{r tv-sim}
+set.seed(7183)
+np <- 4L
+max_time <- 360
+season_sin <- sin(2 * pi * (seq_len(np) - 1) / np)
+
+sst_stack <- do.call(c, lapply(seq_len(np), \(p) {
+  setValues(r, 0.9 * season_sin[p] * (cy / max(abs(cy))) + 0.15 * rnorm(nc))
+}))
+eff_stack <- do.call(c, lapply(seq_len(np), \(p) {
+  setValues(r, 0.4 * season_sin[p] + 0.3 * (p - 1) / (np - 1) + 0.2 * access)
+}))
+
+# True parameters for time-varying simulation
+true_bl <- c(-2.6, 0.5, 0.8)
+true_bqr <- c(-1.4, 0.3, 0.5)
+true_bqm <- c(0.6, 0.7)
+
+from_to <- t(as.matrix(ddl_sim$q_m[, c("from_cellx", "cellx")])) - 1L
+to_idx <- ddl_sim$q_m$cellx
+sst_mat <- values(sst_stack, mat = TRUE)
+eff_mat <- values(eff_stack, mat = TRUE)
+
+Q_list <- lapply(seq_len(np), \(p) {
+  Xb_r <- true_bqr[1] + true_bqr[2] * access + true_bqr[3] * sst_mat[, p]
+  Xb_m <- true_bqm[1] * habitat[to_idx] + true_bqm[2] * sst_mat[to_idx, p]
+  moveMMPP:::load_Q_mult(from_to, Xb_r, Xb_m, nc, link_r = 2L, link_m = 2L, norm = TRUE)
+})
+L_mat <- sapply(seq_len(np), \(p) {
+  exp(true_bl[1] + true_bl[2] * access + true_bl[3] * eff_mat[, p])
+})
+
+t0_tv <- as.POSIXct("2024-01-01 00:00:00", tz = "UTC")
+breaks <- seq(0, max_time, length.out = np + 1L)[-c(1L, np + 1L)]
+sim_tv <- sim_mmpp(
+  n = 12, max_time = max_time, min_obs = 35,
+  Q = Q_list, L = L_mat,
+  period_breaks = breaks,
+  start_time = t0_tv
+)
+```
+
+Now we process the sightings with the matching period boundaries and pass
+`dynamic_q = TRUE` along with `time_covs = list(sst = sst_stack, effort = eff_stack)`
+to `make_design_data()`. Note that `time_covs` also accepts a `data.frame`
+with a `period` column (for period-level covariates) or `(cell, period)`
+columns.
+
+```{r tv-fit}
+aug_ts <- t0_tv + seq(0, max_time, length.out = np + 1L) * 86400
+proc_tv <- process_data(sim_tv$obs, cell_name = "cell", aug_timestamp = aug_ts)
+np_obs <- max(proc_tv$period)
+
+ddl_tv <- make_design_data(
+  proc_tv, r_cov,
+  dynamic_q = TRUE,
+  time_covs = list(
+    sst = sst_stack[[seq_len(np_obs)]],
+    effort = eff_stack[[seq_len(np_obs)]]
+  )
+)
+ddl_tv
+
+# Compare a static-Q model against a full time-varying Q + L model
+mp_st_q <- mmpp_control(
+  lambda = mmpp_model(~ 1 + access + effort, link = "log"),
+  q_r = mmpp_model(~ 1 + access, link = "log"),
+  q_m = mmpp_model(~ habitat, link = "log")
+)
+mp_tv_ql <- mmpp_control(
+  lambda = mmpp_model(~ 1 + access + effort, link = "log"),
+  q_r = mmpp_model(~ 1 + access + sst, link = "log"),
+  q_m = mmpp_model(~ habitat + sst, link = "log")
+)
+
+mean_dt <- mean(proc_tv$delta[!is.na(proc_tv$cell) & !is.na(proc_tv$delta)], na.rm = TRUE)
+l0 <- log(max(1 / mean_dt, 1e-3))
+
+fit_st_q <- fit_mmpp(
+  proc_tv, ddl_tv,
+  model_parameters = mp_st_q,
+  start = list(beta_l = c(l0, 0, 0), beta_q_r = c(-1, 0), beta_q_m = 0),
+  nthreads = 2
+)
+fit_tv_ql <- fit_mmpp(
+  proc_tv, ddl_tv,
+  model_parameters = mp_tv_ql,
+  start = list(beta_l = c(l0, 0, 0), beta_q_r = c(-1, 0, 0), beta_q_m = c(0, 0)),
+  nthreads = 2
+)
+
+AIC(fit_st_q, fit_tv_ql)
+summary(fit_tv_ql)
+```
+
+Notice that `fit_st_q` automatically detects that its movement formulas do not
+use time-varying columns and collapses `Q` to a single static period (`np_q = 1`)
+to save memory, whereas `fit_tv_ql` retains period-specific movement rates
+(`np_q = 4`).
+
+### Period-Specific Utilization Distributions & Paths
+
+When `Q` or `lambda` varies over time, pass `period` to `get_Q()`,
+`get_lim_ud()`, or `plot()` to inspect how space use or detection changes
+across seasons:
+
+```{r tv-plots}
+plot(fit_tv_ql, what = "ud", period = 2) +
+  ggplot2::ggtitle("Limiting UD — Period 2 (positive SST gradient)")
+plot(fit_tv_ql, what = "ud", period = 4) +
+  ggplot2::ggtitle("Limiting UD — Period 4 (negative SST gradient)")
+
+aux_tv <- seq(min(proc_tv$timestamp), max(proc_tv$timestamp), by = "10 days")
+pred_tv <- predict_mmpp(fit_tv_ql, proc_tv, aux_timestamp = aux_tv, nthreads = 2)
+plot(pred_tv, id = 1, prob = "max")
+```

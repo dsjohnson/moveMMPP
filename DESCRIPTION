@@ -15,7 +15,8 @@ Depends:
 Imports: 
     dplyr, ggplot2, methods, sf, spdep, tidyr, units, utils, lubridate, optimx, numDeriv, terra, rARPACK
 Suggests:
-    testthat (>= 3.0.0)
+    knitr, rmarkdown, testthat (>= 3.0.0)
+VignetteBuilder: knitr
 LinkingTo: 
     Rcpp (>= 1.1.0), RcppArmadillo (>= 15.0.2), expQ2
 Remotes: 
