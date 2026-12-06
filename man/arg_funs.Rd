@@ -13,36 +13,47 @@ mmpp_control(
   q_r = mmpp_model(),
   q_m = mmpp_model(),
   struc = "mult",
-  norm = TRUE
+  norm = TRUE,
+  clip = 0
 )
 }
 \arguments{
-\item{form}{Model formula for MMPP model components, residency, movement, and detection}
+\item{form}{Model formula for MMPP model components (residency, movement, and detection).}
 
-\item{link}{A link function for the model component. One of \code{"soft_plus"}, \code{"log"}, or \code{"logit"}.}
+\item{link}{A link function for the model component. One of \code{"soft_plus"}, \code{"log"}, or
+\code{"logit"} (and \code{"logistic"} is set automatically for \code{q_m} when \code{struc = "logistic"}).}
 
-\item{a}{Scale parameter for the \code{"soft_plus"} link function. Ignored for \code{link="log"} or \code{"logit"}. The \code{a} parameter determines the approximation to
-a hard plus function, i.e., as \code{a} becomes large the soft plus function converges to \code{g^{-1}(x) = max(0,x)}. For this specification, \code{a} must be greater than or equal to 1.}
+\item{a}{Scale parameter for the \code{"soft_plus"} link function. Ignored for \code{link = "log"} or
+\code{"logit"}. Must be greater than or equal to 1.}
 
-\item{L}{Lover bound for general logit link.}
+\item{L}{Lower bound for general logit link.}
 
 \item{U}{Upper bound for general logit link.}
 
-\item{lambda}{A named list for the detection portion of the model. See \verb{\link{mmpp_model}}}
+\item{lambda}{A named list for the detection portion of the model. Construct with
+\code{\link{mmpp_model}}.}
 
-\item{q_r}{A named list for the residency model. Must contain elements: \code{form}, \code{link}, and \code{a}.
-The easiest way to construct this is the \verb{\link{mmpp_model}} function.}
+\item{q_r}{A named list for the residency model. Construct with \code{\link{mmpp_model}}.}
 
-\item{q_m}{A named list for the movement portion of the model. See \code{q_r} and \verb{\link{mmpp_model}}.}
+\item{q_m}{A named list for the movement portion of the model. Construct with
+\code{\link{mmpp_model}}.}
 
-\item{struc}{The form of the rate matrix entries. Can be one of: \code{"mult"} for residency times movement, i.e., q_{ij} = q_r(i) * pi_m(i,j) or \code{"add"} for a model of
-the form q_{ij} = q_r(i) + pi_m(i,j).}
+\item{struc}{The form of the rate matrix entries: \code{"mult"} (default) for residency times
+movement (\eqn{q_{ij} = q_r(i) \pi_m(i,j)}), \code{"add"} for additive rates
+(\eqn{q_{ij} = q_r(i) + \pi_m(i,j)}), or \code{"logistic"} for reversible rates
+\eqn{q_{ij} = \lambda_i \mathrm{logistic}((x_j - x_i)' \beta)} with closed-form limiting UD.}
 
-\item{norm}{Should the movement portion be adjusted to sum to 1. This is the parameterization suggested by Hewitt et al. (2023).}
+\item{norm}{Logical. Should the movement portion be normalized to sum to 1 (Hewitt et al.,
+2023)? Ignored (set to \code{FALSE}) when \code{struc} is \code{"add"} or \code{"logistic"}.}
+
+\item{clip}{Non-negative upper cap on cell exit rates \eqn{-Q_{ii}}. \code{0} (default) disables
+clipping. Not applied when \code{link_r = "logit"} under \code{struc = "mult"} or \code{"logistic"}.}
 }
 \description{
 Define specifics for model structure and fitting control
 }
 \references{
-Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization approximation enriches continuous-time discrete-space models for animal movement. The Annals of Applied Statistics, 17:740-760.
+Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization
+approximation enriches continuous-time discrete-space models for animal movement.
+The Annals of Applied Statistics, 17:740-760.
 }

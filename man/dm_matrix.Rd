@@ -5,24 +5,26 @@
 \alias{dm_lambda}
 \alias{dm_q_m}
 \alias{dm_q_r}
-\title{Create sparse representations of design matrices for
-movement and resight models}
+\alias{dm_q_cell}
+\title{Create design matrices for movement and resight models}
 \usage{
 dm_lambda(formula, ddl)
 
 dm_q_m(formula, ddl)
 
 dm_q_r(formula, ddl)
+
+dm_q_cell(formula, ddl)
 }
 \arguments{
-\item{formula}{An \code{R} formula object for the paramter vector.}
+\item{formula}{An \code{R} formula object for the parameter vector.}
 
-\item{ddl}{Design data list}
+\item{ddl}{Design data list produced by \code{\link{make_design_data}}.}
 }
 \description{
-Create sparse representations of design matrices for
-movement and resight models
+Create design matrices for movement and resight models
 }
 \details{
-This function is not designed for end-users but is exported for posterity.
+These helpers construct model matrices while dropping unidentifiable constant
+columns.
 }

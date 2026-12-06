@@ -14,50 +14,66 @@ fit_mmpp(
   method = "nlminb",
   fit = TRUE,
   eq_prec = 1e-08,
+  nthreads = 1,
+  prune = 0,
+  drop = eq_prec,
+  gradient = TRUE,
+  rate_guard = 10,
   debug = 0,
   ...
 )
 }
 \arguments{
-\item{data}{A processed data frame produced by the function \code{\link{process_data}}}
+\item{data}{A processed data frame produced by \code{\link{process_data}}.}
 
-\item{ddl}{A design data list produced by the function \code{\link{make_design_data}}.}
+\item{ddl}{A design data list produced by \code{\link{make_design_data}}.}
 
-\item{model_parameters}{Model formula for the detection and movement portions
-of the MMPP model. See \verb{\link{mmpp_control}}}
+\item{model_parameters}{Model specification from \code{\link{mmpp_control}}.}
 
-\item{pen_fun}{An optional penalty function. Should be on the scale of a log-prior distribution.}
+\item{pen_fun}{Optional log-prior penalty function of \code{par}.}
 
-\item{hessian}{Logical. Should the Hessian matrix be calculated to obtain the parameter
-variance-covariance matrix.}
+\item{hessian}{Logical. Calculate Hessian and parameter variance-covariance matrix?}
 
-\item{start}{Optional starting values for the parameter must be a list of the
-form \code{list(beta_l=c(), beta_q_r=c(), beta_q_r=c())}.}
+\item{start}{Optional named list of starting values
+\code{list(beta_l = ..., beta_q_r = ..., beta_q_m = ...)}.}
 
-\item{method}{Optimization method. See \code{\link[optimx]{optimr}}}
+\item{method}{Optimization method passed to \code{\link[optimx]{optimr}}.}
 
 \item{fit}{Logical. Should the likelihood be optimized?}
 
-\item{eq_prec}{Precision of the matrix exponential approximation.}
+\item{eq_prec}{Precision of the uniformization matrix exponential approximation. Defaults to
+\code{1.0e-8}.}
 
-\item{debug}{Integer from 1-4. Opens browser() at various points in the function call. Mostly for
-package developers.}
+\item{nthreads}{Number of OpenMP threads used to evaluate independent inter-sighting blocks
+in parallel. Defaults to \code{1}.}
 
-\item{...}{Additional arguments passed to the optimization function
-\code{\link[optimx]{optimr}} from the \code{\link[optimx]{optimx-package}}.}
+\item{prune}{Optional threshold for dropping filtered state probabilities smaller than
+\code{prune * max(phi)} at quadrature steps. \code{0} (default) is exact.}
+
+\item{drop}{Probability mass that may be dropped per uniformization step during forward
+propagation (with adaptive relative-accuracy safeguards). Defaults to \code{eq_prec}.
+Use \code{drop = 0} for exact support tracking.}
+
+\item{gradient}{Logical. Use the exact analytic gradient (\code{\link{mmpp_n2ll_grad}})
+during optimization and compute the Hessian by central differences of the gradient?
+Defaults to \code{TRUE}.}
+
+\item{rate_guard}{Positive safety multiplier rejecting optimizer trial steps whose
+uniformization rate exceeds \code{rate_guard} times the maximum rate accepted so far.
+Defaults to \code{10}; set to \code{Inf} or \code{FALSE} to disable.}
+
+\item{debug}{Integer from 1-4 opening \code{browser()} for developers.}
+
+\item{...}{Additional arguments passed to \code{\link[optimx]{optimr}}.}
 }
 \description{
 Fit MMPP movement model to resight data
 }
-\details{
-Two model forms are available \code{list(lambda=list(form=~1, offset=NULL), q=list(form=~1, offset=~log(1.num_neigh)))}. For the
-\code{q} model you must use \code{offset=0} to not have one. If it is left off, \code{offset=~log(1.num_neigh)))}
-will be used. To use the movement rate form of Hewitt et al. (2023), one must use, e.g.,
-\code{q = list(res_form = ~from_var, mov_form=~to_var, offset=...)}, where \code{from_var} is a variable
-}
 \references{
-Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization approximation enriches continuous-time discrete-space models for animal movement. The Annals of Applied Statistics, 17:740-760.
+Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization
+approximation enriches continuous-time discrete-space models for animal movement.
+The Annals of Applied Statistics, 17:740-760.
 }
 \author{
-Devin S. Johnson
+Devin S. Johnson, Brett T. McClintock
 }

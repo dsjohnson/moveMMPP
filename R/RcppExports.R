@@ -13,20 +13,42 @@ soft_plus <- function(x, a = 1.0) {
     .Call(`_moveMMPP_soft_plus`, x, a)
 }
 
-load_Q_mult <- function(from_to, Xb_q_r, Xb_q_m, ns, link_r = 1L, link_m = 1L, a_r = 1.0, a_m = 1.0, norm = TRUE) {
-    .Call(`_moveMMPP_load_Q_mult`, from_to, Xb_q_r, Xb_q_m, ns, link_r, link_m, a_r, a_m, norm)
+clip_Q <- function(Q, clip) {
+    .Call(`_moveMMPP_clip_Q`, Q, clip)
 }
 
-load_Q_add <- function(from_to, Xb_q_r, Xb_q_m, ns, link_r = 1L, link_m = 1L, a_r = 1.0, a_m = 1.0) {
-    .Call(`_moveMMPP_load_Q_add`, from_to, Xb_q_r, Xb_q_m, ns, link_r, link_m, a_r, a_m)
+load_Q_mult <- function(from_to, Xb_q_r, Xb_q_m, ns, link_r = 1L, link_m = 1L, a_r = 1.0, a_m = 1.0, norm = TRUE, l_r = 0.0, u_r = 0.0, clip = 0.0) {
+    .Call(`_moveMMPP_load_Q_mult`, from_to, Xb_q_r, Xb_q_m, ns, link_r, link_m, a_r, a_m, norm, l_r, u_r, clip)
 }
 
-load_L <- function(period_l, cell_l, fix_l, Xb_l, ns, np, link_l = 1L, a_l = 1.0) {
-    .Call(`_moveMMPP_load_L`, period_l, cell_l, fix_l, Xb_l, ns, np, link_l, a_l)
+load_Q_add <- function(from_to, Xb_q_r, Xb_q_m, ns, link_r = 1L, link_m = 1L, a_r = 1.0, a_m = 1.0, l_r = 0.0, u_r = 0.0, clip = 0.0) {
+    .Call(`_moveMMPP_load_Q_add`, from_to, Xb_q_r, Xb_q_m, ns, link_r, link_m, a_r, a_m, l_r, u_r, clip)
+}
+
+load_L <- function(period_l, cell_l, fix_l, Xb_l, ns, np, link_l = 1L, a_l = 1.0, l_l = 0.0, u_l = 0.0) {
+    .Call(`_moveMMPP_load_L`, period_l, cell_l, fix_l, Xb_l, ns, np, link_l, a_l, l_l, u_l)
 }
 
 mmpp_arma <- function(id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, from_to, Xb_q_r, Xb_q_m, eq_prec = 1.0e-8, link_l = 1L, link_r = 1L, link_m = 1L, struc = 1L, a_l = 1.0, a_r = 1.0, a_m = 1.0, norm = TRUE) {
     .Call(`_moveMMPP_mmpp_arma`, id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, from_to, Xb_q_r, Xb_q_m, eq_prec, link_l, link_r, link_m, struc, a_l, a_r, a_m, norm)
+}
+
+#' Fast MMPP -2 log-likelihood and exact analytic gradient (internal)
+#' @keywords internal
+mmpp_n2ll_grad_arma <- function(id, period, dt, cell, ns, np, Xb_l, X_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, X_q_r, X_q_m, np_q, eq_prec = 1.0e-8, link_l = 1L, a_l = 1.0, l_l = 0.0, u_l = 0.0, link_r = 1L, a_r = 1.0, l_r = 0.0, u_r = 0.0, link_m = 1L, a_m = 1.0, struc = 1L, norm = TRUE, clip = 0.0, nthreads = 1L, prune = 0.0, drop = 0.0) {
+    .Call(`_moveMMPP_mmpp_n2ll_grad_arma`, id, period, dt, cell, ns, np, Xb_l, X_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, X_q_r, X_q_m, np_q, eq_prec, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, prune, drop)
+}
+
+#' Fast MMPP -2 log-likelihood (internal)
+#' @keywords internal
+mmpp_n2ll_arma <- function(id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec = 1.0e-8, link_l = 1L, a_l = 1.0, l_l = 0.0, u_l = 0.0, link_r = 1L, a_r = 1.0, l_r = 0.0, u_r = 0.0, link_m = 1L, a_m = 1.0, struc = 1L, norm = TRUE, clip = 0.0, nthreads = 1L, prune = 0.0, drop = 0.0) {
+    .Call(`_moveMMPP_mmpp_n2ll_arma`, id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, prune, drop)
+}
+
+#' Sparse forward-backward MMPP state smoothing (internal)
+#' @keywords internal
+mmpp_predict_joint_arma <- function(id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec = 1.0e-8, trunc_tol = 1.0e-8, link_l = 1L, a_l = 1.0, l_l = 0.0, u_l = 0.0, link_r = 1L, a_r = 1.0, l_r = 0.0, u_r = 0.0, link_m = 1L, a_m = 1.0, struc = 1L, norm = TRUE, clip = 0.0, nthreads = 1L, drop = 0.0) {
+    .Call(`_moveMMPP_mmpp_predict_joint_arma`, id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec, trunc_tol, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, drop)
 }
 
 # Register entry points for exported C++ functions

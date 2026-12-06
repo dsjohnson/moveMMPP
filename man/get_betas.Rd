@@ -9,13 +9,13 @@ get_betas(par, V = NULL, data_list)
 \arguments{
 \item{par}{Model estimated parameters}
 
-\item{V}{Optional variance-covariance matrix for the parameters. If none is given
-no standard errors will be provided for the real parameter estimates}
+\item{V}{Optional variance-covariance matrix for the parameters. If none is given, no
+standard errors will be provided.}
 
-\item{data_list}{The data list from a fitted model object}
+\item{data_list}{The \code{data_list} from a fitted model object.}
 }
 \description{
-Takes fitted model and produces a summary of the beta estimates.
+Takes fitted model parameters and produces a summary of the beta estimates.
 }
 \author{
 Devin S. Johnson

@@ -9,7 +9,8 @@ make_sim_dm(ddl, model_parameters = mmpp_control())
 \arguments{
 \item{ddl}{Design data list created from \code{\link[moveMMPP]{make_design_data}}.}
 
-\item{model_parameters}{Model formula for the detection and movement portions of the MMPP model.}
+\item{model_parameters}{Model formula for the detection and movement portions of the MMPP
+model.}
 }
 \description{
 Create model data necessary for MMPP simulation

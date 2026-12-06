@@ -7,25 +7,20 @@
 process_data(data, cell_name = NULL, aug_timestamp = NULL, time_unit = "days")
 }
 \arguments{
-\item{data}{Detection data. Must contain columns \code{timestamp} and \code{cell} to
-indicate time and place of detection. Also, must contain column named
-\code{id} to indicate different individuals.}
+\item{data}{Detection data. Must contain columns \code{timestamp} and the column named by
+\code{cell_name} to indicate time and place of detection, plus \code{id} to indicate
+different individuals.}
 
-\item{cell_name}{Character. The column name in the data representing the
-discrete spatial cells on which the animal moves.}
+\item{cell_name}{Character. The column name in the data representing the discrete spatial
+cells on which the animal moves.}
 
-\item{aug_timestamp}{Augmented times for modeling temporally dynamic movement or
-detection. See 'Details'}
+\item{aug_timestamp}{Augmented times for modeling temporally dynamic movement or detection.
+Can be either a \code{POSIXct} vector of period boundaries or a character string accepted
+by \code{seq.POSIXt(by = ...)} (e.g., \code{"1 year"}, \code{"1 month"}).}
 
-\item{time_unit}{---.}
+\item{time_unit}{Time unit for elapsed time differences \code{delta} (passed to
+\code{units<-}). Defaults to \code{"days"}.}
 }
 \description{
 Process MMPP movement detection data for model fitting
-}
-\details{
-(\code{aug_timestamp} can be either passed as a separate vector of
-POSIXct or \code{process_data} can derive a sequence of regularly spaced
-augmentation times from the original data. This is specified by providing a
-character string that corresponds to the by argument of the seq.POSIXt
-function (e.g. '1 year', '1 month').
 }

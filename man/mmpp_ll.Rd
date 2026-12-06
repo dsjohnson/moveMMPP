@@ -2,22 +2,25 @@
 % Please edit documentation in R/mmpp_likelihood.R
 \name{mmpp_ll}
 \alias{mmpp_ll}
-\title{Evaluate movement MMPP log-likelihood}
+\title{Evaluate movement MMPP -2 log-likelihood}
 \usage{
-mmpp_ll(par, data_list, debug = 0, ...)
+mmpp_ll(par, data_list, by_id = FALSE, debug = 0, ...)
 }
 \arguments{
 \item{par}{Parameter vector}
 
-\item{data_list}{List of required data objects to evaluate likelihood}
+\item{data_list}{List of required data objects to evaluate likelihood (from
+\code{\link{fit_mmpp}}).}
+
+\item{by_id}{Logical. Return per-individual -2 log-likelihoods instead of their sum?}
 
 \item{debug}{For developers only, leave in the default setting.}
 
 \item{...}{Extra wiggle room for ignored arguments.}
 }
 \description{
-Evaluate movement MMPP log-likelihood
+Evaluate movement MMPP -2 log-likelihood
 }
 \author{
-Devin S. Johnson
+Devin S. Johnson, Brett T. McClintock
 }
