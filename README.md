@@ -75,6 +75,15 @@ plot(pred, id = 1, bg = get_lim_ud(fit))
 To allow both detection (`lambda`) and movement (`q_r`, `q_m`) rates to vary across time periods, pass `dynamic_q = TRUE` (or `"q_r"` / `"q_m"`) and period-indexed covariates (`time_covs`, either a named list of multi-layer `SpatRaster`s or a `data.frame` with `period` / `(cell, period)`) to `make_design_data()`:
 
 ```r
+# Create multi-layer SpatRasters (one layer per period) for time-varying covariates
+np <- max(proc$period)
+sst_stack <- do.call(c, lapply(seq_len(np), \(p) {
+  setValues(r, sin(2 * pi * (p - 1) / np) * cx + 0.2 * rnorm(ncell(r)))
+}))
+effort_stack <- do.call(c, lapply(seq_len(np), \(p) {
+  setValues(r, 0.3 * (p - 1) / max(np - 1, 1) + 0.2 * rnorm(ncell(r)))
+}))
+
 ddl_tv <- make_design_data(
   proc, r_cov,
   dynamic_q = TRUE,
@@ -87,13 +96,13 @@ mp_tv <- mmpp_control(
   q_m = mmpp_model(~ habitat + sst, link = "log")
 )
 
-fit_tv <- fit_mmpp(proc, ddl_tv, model_parameters = mp_tv, nthreads = 4)
+fit_tv <- fit_mmpp(proc, ddl_tv, model_parameters = mp_tv, nthreads = 2)
 AIC(fit, fit_tv)
 
 # Period-specific rate matrices, UDs, and plots
 Q_p1 <- get_Q(fit_tv, period = 1)
 plot(fit_tv, what = "ud", period = 1)
-plot(fit_tv, what = "ud", period = 3)
+plot(fit_tv, what = "ud", period = np)
 ```
 
 See `vignette("moveMMPP-intro", package = "moveMMPP")` for a complete walkthrough including multi-period simulation, model comparison, and visualization.
