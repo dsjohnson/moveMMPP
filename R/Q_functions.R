@@ -77,7 +77,7 @@ get_Q <- function(fit, period = 1L, clip = TRUE, sparse = TRUE) {
 #' @param hpd Optional vector of probabilities for highest-probability-density columns (e.g.
 #'   \code{c(0.5, 0.95)}).
 #' @param clip Logical. Apply model \code{clip} (if any)? Defaults to \code{TRUE}.
-#' @param method Eigen/nullspace method: \code{"lu"}, \code{"arpack"}, or \code{"closed"}
+#' @param method Eigen/nullspace method: \code{"lu"} (sparse solve of the deflated balance equations), \code{"arpack"}, or \code{"closed"}
 #'   (default for reversible \code{struc = "logistic"} models).
 #' @param ... Extra arguments passed to \code{\link[rARPACK]{eigs}}.
 #' @author Devin S. Johnson
@@ -113,18 +113,20 @@ get_lim_ud <- function(
   Q_mat <- if (!is.null(Q)) Q else get_Q(fit, period = period, clip = clip)
   tQ <- Matrix::t(Q_mat)
 
-  if (method == "lu") {
+  if (method %in% c("lu", "deflate")) {
+    # t(Q) is singular, so an LU of it relies on the zero pivot landing in the
+    # last column; with sparse fill-reducing orderings that is not guaranteed and
+    # Matrix::lu() can stop with "near-singular A". Instead fix ud[k] = 1 for one
+    # state k and solve the remaining (ns-1) x (ns-1) system, which is
+    # non-singular for an irreducible Q (a nonsingular M-matrix), keeps the sparsity
+    # of Q (no dense row), then normalise. k = state with largest exit rate.
     n <- nrow(tQ)
-    LU.decomp <- Matrix::lu(tQ)
-    LU <- Matrix::expand(LU.decomp)
-    U <- LU$U
-    Q_perm <- LU$Q
-    e.n <- Matrix::Matrix(0, n, 1, sparse = TRUE)
-    e.n[n, 1] <- 1
-    U[n, n] <- 1
-    Qpi <- Matrix::solve(U, e.n)
-    ud <- as.vector(Matrix::t(Q_perm) %*% Qpi)
-    ud <- Re(ud) * sign(stats::median(Re(ud)))
+    tQ <- methods::as(tQ, "CsparseMatrix")
+    k <- which.max(abs(Matrix::diag(tQ)))
+    x <- as.numeric(Matrix::solve(tQ[-k, -k, drop = FALSE], -as.numeric(tQ[-k, k])))
+    ud <- numeric(n)
+    ud[-k] <- x
+    ud[k] <- 1
   } else if (method == "arpack") {
     ud <- rARPACK::eigs(tQ, 3, "LM", sigma = 0, ...)$vectors[, 1]
     ud <- Re(ud) * sign(stats::median(Re(ud)))

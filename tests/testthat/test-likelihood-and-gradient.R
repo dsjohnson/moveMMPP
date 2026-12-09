@@ -275,3 +275,50 @@ test_that("step-adaptive uniformization handles large spatial rate contrasts acc
   expect_equal(as.numeric(vg), val_ex, tolerance = 1e-6)
   expect_equal(attr(vg, "gradient"), g_num, tolerance = 1e-4)
 })
+
+test_that("legacy mmpp_arma handles period-collapsed lambda (np_l = 1 < np)", {
+  r <- make_test_grid(5, 5, seed = 2191)
+  sim <- make_sim_dataset(r, n_ind = 3, max_time = 20, aug = "7 days", seed = 2192)
+  ddl <- make_design_data(sim$proc, r)
+  mp <- mmpp_control(
+    lambda = mmpp_model(~ 1 + hab1, link = "log"),
+    q_r = mmpp_model(~ 1 + hab1, link = "log"),
+    q_m = mmpp_model(~ hab2, link = "log"),
+    struc = "mult", norm = TRUE
+  )
+  f0 <- fit_mmpp(sim$proc, ddl, model_parameters = mp, fit = FALSE, drop = 0)
+  dl <- f0$data_list
+  expect_gt(dl$np, 1L)
+  expect_equal(dl$np_l, 1L)
+  par <- c(-0.5, 0.3, -0.2, 0.3, 0.5)
+  lp <- moveMMPP:::extract_linpreds(par, dl)
+  val_leg <- moveMMPP:::mmpp_arma(
+    dl$id, dl$period, dl$dt, dl$cell, dl$ns, dl$np,
+    lp$Xb_l, dl$fix_l, dl$period_l, dl$cell_l,
+    dl$from_to, lp$Xb_q_r, lp$Xb_q_m,
+    eq_prec = dl$eq_prec, link_l = 2L, link_r = 2L, link_m = 2L,
+    struc = 1L, norm = TRUE
+  )$n2ll
+  expect_true(is.finite(val_leg))
+  expect_equal(val_leg, mmpp_ll(par, dl), tolerance = 1e-10)
+})
+
+test_that("get_lim_ud is robust where a sparse LU of singular t(Q) fails", {
+  set.seed(4729)
+  r <- terra::rast(nrows = 4, ncols = 4, xmin = 0, xmax = 4, ymin = 0, ymax = 4)
+  nc <- terra::ncell(r)
+  rb <- c(terra::setValues(r, rnorm(nc)), terra::setValues(r, rnorm(nc)))
+  names(rb) <- c("hab1", "hab2")
+  mp <- mmpp_control(
+    lambda = mmpp_model(~ 1 + hab1, link = "log"),
+    q_r = mmpp_model(~ 1 + hab1, link = "log"),
+    q_m = mmpp_model(~ hab2, link = "log")
+  )
+  spar <- make_sim_par(make_sim_dm(make_design_data(cell_data = rb), mp),
+                       list(beta_l = c(-0.6, 0.3), beta_q_r = c(-0.2, 0.2), beta_q_m = 0.4))
+  Qd <- as.matrix(spar$Q)
+  ev <- eigen(t(Qd))
+  ud_ex <- Re(ev$vectors[, which.min(abs(ev$values))])
+  ud_ex <- ud_ex / sum(ud_ex)
+  expect_equal(get_lim_ud(Q = spar$Q), ud_ex, tolerance = 1e-10)
+})
