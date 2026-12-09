@@ -23,8 +23,9 @@ suppressPackageStartupMessages({
 repo_root <- normalizePath(".", mustWork = TRUE)
 work_dir <- Sys.getenv("BENCH_WORK", file.path(tempdir(), "mmpp_bench"))
 dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
-out_dir <- Sys.getenv("BENCH_OUT", work_dir)
+out_dir <- Sys.getenv("BENCH_OUT", file.path(repo_root, "testing_info"))
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+t_bench_start <- Sys.time()
 
 run_cmd <- function(cmd, args, wd = NULL, env = character()) {
   old <- if (!is.null(wd)) setwd(wd)
@@ -351,5 +352,87 @@ print(lik_df, digits = 4, row.names = FALSE)
 cat("\n=== FULL FIT TABLE ===\n")
 print(fit_df, digits = 4, row.names = FALSE)
 
-saveRDS(list(lik = lik_df, fit = fit_df, master_sha = master_sha, devel_sha = devel_sha),
-        file.path(out_dir, "mmpp_bench_results.rds"))
+saveRDS(
+  list(lik = lik_df, fit = fit_df, master_sha = master_sha, devel_sha = devel_sha),
+  file.path(work_dir, "mmpp_bench_results.rds")
+)
+
+# Generate markdown report in out_dir (default: testing_info/mmpp_bench_report.md)
+fmt_num <- function(x, digits = 3) ifelse(is.na(x), "—", formatC(x, digits = digits, format = "f"))
+fmt_sci <- function(x) ifelse(is.na(x), "—", formatC(x, digits = 2, format = "e"))
+elapsed_min <- as.numeric(difftime(Sys.time(), t_bench_start, units = "mins"))
+
+report_lines <- c(
+  sprintf("# `moveMMPP`: `master` (`%s`) vs `devel` (`%s`) — Benchmark Report", master_sha, devel_sha),
+  "",
+  sprintf(
+    "Generated %s by `testing_info/bench_mmpp_master_vs_devel.R` (runtime %.1f min; %s, %s, R %s).",
+    format(Sys.time(), "%Y-%m-%d %H:%M"),
+    elapsed_min,
+    Sys.info()[["sysname"]],
+    Sys.info()[["machine"]],
+    paste(R.version$major, R.version$minor, sep = ".")
+  ),
+  "",
+  "## Setup",
+  "",
+  sprintf("- **master:** `%s`", master_sha),
+  sprintf("- **devel:** `%s`", devel_sha),
+  "- **Model:** 4-period time-varying `lambda ~ 1 + hab1 + period`, static `q_r ~ 1 + hab1`, `q_m ~ hab2`, `log` links, `struc = \"mult\"`, `norm = TRUE`.",
+  "- **Timing & memory:** Median of 3 replicates after warm-up across 3 parameter vectors; each mode executed in an isolated fresh R subprocess (`gc()` peak R heap and `/usr/bin/time -l` peak OS RSS).",
+  "",
+  "## 1. Numerical Agreement (`master` vs `devel`)",
+  "",
+  "| Grid (cells) | Sightings | Max rel diff `-2ll` (`drop = 0`) | Max rel diff `-2ll` (`drop = 1e-8`) | Max rel diff `-2ll` (`grad`, 4t) | Max `|Q_ii diff|` | Max `|UD diff|` |",
+  "|---|---:|---:|---:|---:|---:|---:|",
+  vapply(seq_len(nrow(lik_df)), \(i) {
+    r <- lik_df[i, ]
+    sprintf("| %s | %d | %s | %s | %s | %s | %s |",
+            r$grid, r$sightings,
+            fmt_sci(r$rel_diff_d0), fmt_sci(r$rel_diff_drop), fmt_sci(r$rel_diff_grad),
+            fmt_sci(r$q_max_diff), fmt_sci(r$ud_max_diff))
+  }, character(1L)),
+  "",
+  "## 2. Speed-Up (Data Prep, Likelihood, & 6-Parameter Gradient)",
+  "",
+  "| Grid (cells) | Data prep (`master` -> `devel`) | `master` `-2ll` | `devel` `drop = 0` (1t) | `devel` `drop = 1e-8` (1t) | `devel` `drop = 1e-8` (4t) | `devel` `grad` (4t) |",
+  "|---|---:|---:|---:|---:|---:|---:|",
+  vapply(seq_len(nrow(lik_df)), \(i) {
+    r <- lik_df[i, ]
+    sprintf("| %s | %.3f -> %.3f s (%.1fx) | %.3f s | %.3f s (%.1fx) | %.3f s (%.1fx) | %.3f s (**%.1fx**) | %.3f s (%.1fx) |",
+            r$grid, r$prep_master_s, r$prep_devel_s, r$prep_speedup,
+            r$master_s,
+            r$devel_d0_1t_s, r$master_s / r$devel_d0_1t_s,
+            r$devel_drop_1t_s, r$speedup_1t,
+            r$devel_drop_4t_s, r$speedup_4t,
+            r$devel_grad_4t_s, r$speedup_grad_4t)
+  }, character(1L)),
+  "",
+  "## 3. Peak Memory on Likelihood Evaluation (Isolated Subprocesses)",
+  "",
+  "| Grid (cells) | Peak OS RSS (`master` -> `devel` 1t) | RSS Change | Peak OS RSS (`devel` 4t) | Peak R Heap (`master` -> `devel` 1t) |",
+  "|---|---:|---:|---:|---:|",
+  vapply(seq_len(nrow(lik_df)), \(i) {
+    r <- lik_df[i, ]
+    pct <- 100 * (r$devel_1t_rss_mb - r$master_rss_mb) / r$master_rss_mb
+    sprintf("| %s | %.1f -> %.1f MB | %.0f%% | %.1f MB | %.1f -> %.1f MB |",
+            r$grid, r$master_rss_mb, r$devel_1t_rss_mb, pct,
+            r$devel_4t_rss_mb, r$master_heap_mb, r$devel_1t_heap_mb)
+  }, character(1L)),
+  "",
+  "## 4. Full `fit_mmpp()` (Optimization + Hessian/vcov)",
+  "",
+  "| Grid (cells) | `master` | `devel` (1t) | `devel` (4t) | `|logLik diff|` | Max `|par diff|` | Max `|SE diff|` | Peak RSS (`master` -> `devel` 1t / 4t) |",
+  "|---|---:|---:|---:|---:|---:|---:|---:|",
+  vapply(seq_len(nrow(fit_df)), \(i) {
+    r <- fit_df[i, ]
+    sprintf("| %s | %.2f s | %.2f s (%.1fx) | **%.2f s (%.1fx)** | %s | %s | %s | %.1f -> %.1f / %.1f MB |",
+            r$grid, r$master_s, r$devel_1t_s, r$speedup_1t, r$devel_4t_s, r$speedup_4t,
+            fmt_sci(r$ll_diff), fmt_sci(r$max_par_diff), fmt_sci(r$max_se_diff),
+            r$master_rss_mb, r$devel_1t_rss_mb, r$devel_4t_rss_mb)
+  }, character(1L))
+)
+
+report_path <- file.path(out_dir, "mmpp_bench_report.md")
+writeLines(report_lines, report_path)
+cat(sprintf("\nWrote benchmark report to %s\n", report_path))
