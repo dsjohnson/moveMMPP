@@ -116,7 +116,7 @@ true_par <- list(
 Q_list <- lapply(seq_len(np), \(p) {
   Xb_r <- true_par$beta_q_r[1] + true_par$beta_q_r[2] * ddl0$q_r$shelf + true_par$beta_q_r[3] * sst_mat[, p]
   Xb_m <- true_par$beta_q_m[1] * ddl0$q_r$shelf[to_idx] + true_par$beta_q_m[2] * sst_mat[to_idx, p]
-  moveMMPP:::load_Q_mult(from_to, Xb_r, Xb_m, ns, link_r = 2L, link_m = 2L, norm = TRUE)
+  moveMMPP:::build_Q_sparse(from_to, Xb_r, Xb_m, ns, link_r = 2L, link_m = 2L, norm = TRUE)
 })
 
 L_mat <- sapply(seq_len(np), \(p) {

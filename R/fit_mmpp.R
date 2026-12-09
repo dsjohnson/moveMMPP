@@ -12,8 +12,6 @@
 #'   \code{1.0e-8}.
 #' @param nthreads Number of OpenMP threads used to evaluate independent inter-sighting blocks
 #'   in parallel. Defaults to \code{1}.
-#' @param prune Optional threshold for dropping filtered state probabilities smaller than
-#'   \code{prune * max(phi)} at quadrature steps. \code{0} (default) is exact.
 #' @param drop Probability mass that may be dropped per uniformization step during forward
 #'   propagation (with adaptive relative-accuracy safeguards). Defaults to \code{eq_prec}.
 #'   Use \code{drop = 0} for exact support tracking.
@@ -29,7 +27,6 @@
 #'   approximation enriches continuous-time discrete-space models for animal movement.
 #'   The Annals of Applied Statistics, 17:740-760.
 #' @author Devin S. Johnson, Brett T. McClintock
-#' @import optimx dplyr numDeriv
 #' @importFrom stats ppois
 #' @export
 fit_mmpp <- function(
@@ -43,7 +40,6 @@ fit_mmpp <- function(
   fit = TRUE,
   eq_prec = 1.0e-8,
   nthreads = 1,
-  prune = 0,
   drop = eq_prec,
   gradient = TRUE,
   rate_guard = 10,
@@ -62,11 +58,10 @@ fit_mmpp <- function(
   data <- dplyr::left_join(data, cell_idx_df, by = "cell")
   data$period <- ifelse(is.na(data$cell), data$period - 1L, data$period)
 
-  struc <- model_parameters$struc
-  if (is.null(struc)) struc <- "mult"
-  if (!struc %in% c("mult", "add", "logistic")) {
-    stop("The 'struc' object must be one of 'mult', 'add', or 'logistic'.")
+  if (!inherits(model_parameters, "mmpp_cont")) {
+    stop("'model_parameters' must be created with mmpp_control().")
   }
+  struc <- model_parameters$struc
 
   # ---- Build design matrices (supporting static & time-varying covariates) ----
   # 1. lambda
@@ -176,10 +171,9 @@ fit_mmpp <- function(
   }
 
   # ---- Link and control parameters ----
-  link_l <- if (is.null(model_parameters$lambda$link)) "soft_plus" else model_parameters$lambda$link
-  link_r <- if (is.null(model_parameters$q_r$link)) "soft_plus" else model_parameters$q_r$link
-  link_m <- if (is.null(model_parameters$q_m$link)) "soft_plus" else model_parameters$q_m$link
-  if (struc == "logistic") link_m <- "logistic"
+  link_l <- model_parameters$lambda$link
+  link_r <- model_parameters$q_r$link
+  link_m <- model_parameters$q_m$link
   if (!link_l %in% c("soft_plus", "log", "logit")) {
     stop("lambda 'link' must be 'soft_plus', 'log', or 'logit'.")
   }
@@ -190,24 +184,15 @@ fit_mmpp <- function(
     stop("q_m 'link' must be 'soft_plus', 'log', or 'logistic'.")
   }
 
-  a_l <- if (is.null(model_parameters$lambda$a)) 1 else model_parameters$lambda$a
-  a_r <- if (is.null(model_parameters$q_r$a)) 1 else model_parameters$q_r$a
-  a_m <- if (is.null(model_parameters$q_m$a)) 1 else model_parameters$q_m$a
-  if (a_l < 1 || a_r < 1 || a_m < 1) {
-    stop("The 'a' parameter for 'soft_plus' link functions must be >= 1.")
-  }
-
-  l_l <- if (is.null(model_parameters$lambda$L)) 0 else model_parameters$lambda$L
-  u_l <- if (is.null(model_parameters$lambda$U)) 0 else model_parameters$lambda$U
-  l_r <- if (is.null(model_parameters$q_r$L)) 0 else model_parameters$q_r$L
-  u_r <- if (is.null(model_parameters$q_r$U)) 0 else model_parameters$q_r$U
-
+  a_l <- model_parameters$lambda$a
+  a_r <- model_parameters$q_r$a
+  a_m <- model_parameters$q_m$a
+  l_l <- model_parameters$lambda$L
+  u_l <- model_parameters$lambda$U
+  l_r <- model_parameters$q_r$L
+  u_r <- model_parameters$q_r$U
   norm <- model_parameters$norm
-  if (is.null(norm) || !is.logical(norm)) norm <- TRUE
-  if (struc %in% c("add", "logistic")) norm <- FALSE
-
-  clip <- if (is.null(model_parameters$clip)) 0 else model_parameters$clip
-  if (clip < 0) clip <- 0
+  clip <- model_parameters$clip
 
   dt_vec <- as.numeric(data$delta)
   dt_vec[is.na(dt_vec)] <- 0
@@ -220,7 +205,6 @@ fit_mmpp <- function(
     np_l = as.integer(np_l),
     np_q = as.integer(np_q),
     nthreads = as.integer(nthreads),
-    prune = prune,
     drop = drop,
     # detection
     id = as.integer(data$idx - 1L),
@@ -233,8 +217,6 @@ fit_mmpp <- function(
     period_l = period_l,
     cell_l = cell_l,
     # Q
-    from = from_q,
-    to = to_q,
     from_to = from_to,
     X_q_r = X_q_r,
     X_q_m = X_q_m,
@@ -420,8 +402,8 @@ make_mmpp_rate_guard <- function(data_list, factor = 10) {
   obs_cells <- sort(unique(data_list$cell[!is.na(data_list$cell)] + 1L))
   guard_cells <- NULL
   if (length(obs_cells)) {
-    from1 <- data_list$from + 1L
-    to1 <- data_list$to + 1L
+    from1 <- data_list$from_to[1L, ] + 1L
+    to1 <- data_list$from_to[2L, ] + 1L
     in_obs <- from1 %in% obs_cells | to1 %in% obs_cells
     guard_cells <- sort(unique(c(obs_cells, from1[in_obs], to1[in_obs])))
   }
@@ -442,25 +424,10 @@ make_mmpp_rate_guard <- function(data_list, factor = 10) {
 #' @noRd
 mmpp_unif_rate <- function(par, data_list, cells = NULL) {
   a <- tryCatch({
-    lp <- extract_linpreds(par, data_list)
-    ns <- data_list$ns
-    np_q <- if (!is.null(data_list$np_q)) data_list$np_q else 1L
-    np_l <- if (!is.null(data_list$np_l)) data_list$np_l else data_list$np
-    L_mat <- load_L(
-      period_l = data_list$period_l,
-      cell_l = data_list$cell_l,
-      fix_l = data_list$fix_l,
-      Xb_l = lp$Xb_l,
-      ns = ns,
-      np = np_l,
-      link_l = link_code(data_list$link_l),
-      a_l = data_list$a_l,
-      l_l = if (!is.null(data_list$l_l)) data_list$l_l else 0,
-      u_l = if (!is.null(data_list$u_l)) data_list$u_l else 0
-    )
+    L_mat <- get_L(par, data_list)
     max_l <- if (is.null(cells)) max(L_mat) else max(L_mat[cells, , drop = FALSE])
     max_q <- 0
-    for (p in seq_len(np_q)) {
+    for (p in seq_len(data_list$np_q)) {
       Q <- get_Q(list(par = par, data_list = data_list), period = p)
       d <- abs(Matrix::diag(Q))
       mq <- if (is.null(cells)) max(d) else max(d[cells])

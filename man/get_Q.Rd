@@ -2,7 +2,7 @@
 % Please edit documentation in R/Q_functions.R
 \name{get_Q}
 \alias{get_Q}
-\title{Get movement transition matrix from fitted moveMMPP object}
+\title{Get movement rate matrix from fitted moveMMPP object}
 \usage{
 get_Q(fit, period = 1L, clip = TRUE, sparse = TRUE)
 }
@@ -18,7 +18,7 @@ to \code{1L}.}
 \code{Matrix} package? Defaults to \code{TRUE}.}
 }
 \description{
-Get movement transition matrix from fitted moveMMPP object
+Get movement rate matrix from fitted moveMMPP object
 }
 \author{
 Devin S. Johnson

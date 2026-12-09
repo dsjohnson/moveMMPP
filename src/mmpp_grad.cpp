@@ -540,7 +540,7 @@ double eval_block_g(
     const std::vector<double>& L_mat,
     const std::vector<double>& dL, int np_l, int kl,
     const std::vector<double>& gdiag, const std::vector<double>& alpha_0, int np_g,
-    int np_par, double tol, double prune, double drop,
+    int np_par, double tol, double drop,
     Ctl& ctl, std::vector<int>& zobs, WorkG& ws, double* g)
 {
   const arma::uword ns = Q.ns;
@@ -734,29 +734,6 @@ double eval_block_g(
     }
 
     normalise_g(ws, np_par, u, du, ll, g);
-    if (prune > 0.0) {
-      double mx = 0.0;
-      for (arma::uword j : ws.act) {
-        if (ws.vc[j * (std::size_t)S] > mx) mx = ws.vc[j * (std::size_t)S];
-      }
-      const double thr = prune * mx;
-      double kept = 0.0;
-      std::vector<double> dk(np_par, 0.0);
-      ws.nact.clear();
-      for (arma::uword j : ws.act) {
-        if (ws.vc[j * (std::size_t)S] >= thr) {
-          ws.nact.push_back(j);
-          kept += ws.vc[j * (std::size_t)S];
-          for (int k = 0; k < np_par; ++k) dk[k] += ws.vc[j * (std::size_t)S + 1 + k];
-        } else {
-          zero_cell(ws.vc, j, S);
-        }
-      }
-      std::swap(ws.act, ws.nact);
-      double dummy = 0.0;
-      std::vector<double> gz(np_par, 0.0);
-      normalise_g(ws, np_par, kept, dk, dummy, gz.data());
-    }
   }
 
   for (arma::uword j : ws.act) zero_cell(ws.vc, j, S);
@@ -793,7 +770,7 @@ Rcpp::List mmpp_n2ll_grad_arma(
     int link_r = 1, double a_r = 1.0, double l_r = 0.0, double u_r = 0.0,
     int link_m = 1, double a_m = 1.0,
     int struc = 1, bool norm = true, double clip = 0.0,
-    int nthreads = 1, double prune = 0.0, double drop = 0.0)
+    int nthreads = 1, double drop = 0.0)
 {
   const arma::uword N = dt.n_elem;
   if ((arma::uword)id.size() != N || (arma::uword)period.size() != N || (arma::uword)cell.size() != N)
@@ -895,7 +872,7 @@ Rcpp::List mmpp_n2ll_grad_arma(
       double* gb = block_grad.data() + (std::size_t)b * (std::size_t)std::max(np_par, 1);
       try {
         block_n2ll[b] = eval_block_g(blocks[b], period_ptr, dt_ptr, cell_ptr, Q, L_mat, dL, np_l, kl,
-                                     gdiag, alpha_0, np_g, np_par, eq_prec, prune, drop,
+                                     gdiag, alpha_0, np_g, np_par, eq_prec, drop,
                                      ctl, zo[b], wss[tid], gb);
         if (!std::isfinite(block_n2ll[b])) {
           for (int k = 0; k < np_par; ++k) gb[k] = 0.0;

@@ -22,9 +22,7 @@
 #'   \code{"queen"}). Defaults to \code{"rook"}.
 #' @param debug Debugging level (1-3) for package developers.
 #' @param ... Ignored arguments.
-#' @import dplyr
 #' @importFrom terra compareGeom nlyr values
-#' @importFrom units set_units
 #' @export
 make_design_data <- function(
   sighting_data = NULL,

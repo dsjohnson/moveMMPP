@@ -15,7 +15,6 @@ fit_mmpp(
   fit = TRUE,
   eq_prec = 1e-08,
   nthreads = 1,
-  prune = 0,
   drop = eq_prec,
   gradient = TRUE,
   rate_guard = 10,
@@ -46,9 +45,6 @@ fit_mmpp(
 
 \item{nthreads}{Number of OpenMP threads used to evaluate independent inter-sighting blocks
 in parallel. Defaults to \code{1}.}
-
-\item{prune}{Optional threshold for dropping filtered state probabilities smaller than
-\code{prune * max(phi)} at quadrature steps. \code{0} (default) is exact.}
 
 \item{drop}{Probability mass that may be dropped per uniformization step during forward
 propagation (with adaptive relative-accuracy safeguards). Defaults to \code{eq_prec}.

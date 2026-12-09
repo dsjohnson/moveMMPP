@@ -43,13 +43,7 @@ vcov.mmpp_fit <- function(object, ...) {
 #' @export
 #' @method nobs mmpp_fit
 nobs.mmpp_fit <- function(object, ...) {
-  if (!is.null(object$data_list$cell)) {
-    return(as.integer(sum(!is.na(object$data_list$cell))))
-  }
-  if (!is.null(object$data_list$N)) {
-    return(as.integer(object$data_list$N))
-  }
-  NA_integer_
+  as.integer(sum(!is.na(object$data_list$cell)))
 }
 
 #' @rdname mmpp_fit_methods
@@ -136,8 +130,8 @@ summary.mmpp_fit <- function(object, level = 0.95, ...) {
   mp <- object$model_parameters
   ll <- stats::logLik(object)
   n_sight <- stats::nobs(object)
-  n_rows <- if (!is.null(dl$N)) as.integer(dl$N) else NA_integer_
-  n_quad <- if (!is.na(n_rows) && !is.na(n_sight)) n_rows - n_sight else 0L
+  n_rows <- dl$N
+  n_quad <- n_rows - n_sight
   n_par <- length(object$par)
   fitted_flag <- !is.null(object$opt$convergence)
 
@@ -172,25 +166,25 @@ summary.mmpp_fit <- function(object, level = 0.95, ...) {
     q_m = format_coef_tab(object$results$q_m)
   )
 
-  n_id <- if (!is.null(object$id_info)) nrow(object$id_info) else length(unique(dl$id))
+  n_id <- nrow(object$id_info)
 
   out <- list(
-    struc = if (!is.null(dl$struc)) dl$struc else mp$struc,
-    lambda_spec = if (!is.null(mp$lambda)) format_mmpp_mod(mp$lambda, link_override = dl$link_l) else NULL,
-    q_r_spec = if (!is.null(mp$q_r)) format_mmpp_mod(mp$q_r, link_override = dl$link_r) else NULL,
-    q_m_spec = if (!is.null(mp$q_m)) format_mmpp_mod(mp$q_m, link_override = dl$link_m) else NULL,
-    norm = isTRUE(dl$norm),
-    clip = if (is.null(dl$clip)) 0 else dl$clip,
+    struc = dl$struc,
+    lambda_spec = format_mmpp_mod(mp$lambda),
+    q_r_spec = format_mmpp_mod(mp$q_r),
+    q_m_spec = format_mmpp_mod(mp$q_m),
+    norm = dl$norm,
+    clip = dl$clip,
     n_sight = n_sight,
     n_quad = n_quad,
     n_rows = n_rows,
     n_id = n_id,
     id_info = object$id_info,
     n_periods = dl$np,
-    np_l = if (!is.null(dl$np_l)) dl$np_l else dl$np,
-    np_q = if (!is.null(dl$np_q)) dl$np_q else 1L,
+    np_l = dl$np_l,
+    np_q = dl$np_q,
     n_cells = dl$ns,
-    n_edges = length(dl$from),
+    n_edges = ncol(dl$from_to),
     n_par = n_par,
     fitted = fitted_flag,
     log_lik = as.numeric(ll),
@@ -238,9 +232,9 @@ print.summary.mmpp_fit <- function(
     ", Q: ", if (x$np_q > 1L) "time-varying" else "static", ")\n",
     sep = ""
   )
-  if (!is.null(x$lambda_spec)) cat("  Detection    : ", x$lambda_spec, "\n", sep = "")
-  if (!is.null(x$q_r_spec)) cat("  Residency    : ", x$q_r_spec, "\n", sep = "")
-  if (!is.null(x$q_m_spec)) cat("  Movement     : ", x$q_m_spec, "\n", sep = "")
+  cat("  Detection    : ", x$lambda_spec, "\n", sep = "")
+  cat("  Residency    : ", x$q_r_spec, "\n", sep = "")
+  cat("  Movement     : ", x$q_m_spec, "\n", sep = "")
   cat("  Options      : norm = ", x$norm, ", clip = ", x$clip, "\n", sep = "")
 
   status_str <- if (!isTRUE(x$fitted)) {

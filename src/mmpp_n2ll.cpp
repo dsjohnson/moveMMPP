@@ -277,7 +277,7 @@ double eval_block(
     const QMultiFlat& Q,
     const std::vector<double>& L_mat, int np_l,
     const std::vector<double>& gdiag, const std::vector<double>& alpha_0, int np_g,
-    double tol, double prune, double drop,
+    double tol, double drop,
     Ctl& ctl, std::vector<int>& zobs, Workspace& ws)
 {
   const arma::uword ns = Q.ns;
@@ -433,7 +433,7 @@ double eval_block(
       break;
     }
 
-    // Quadrature step: clear res, normalize phi, optionally prune, save checkpoint
+    // Quadrature step: clear res, normalize phi, save checkpoint
     for (arma::uword j : ws.ract) ws.res[j] = 0.0;
     if (drop > 0.0) {
       Ckpt c;
@@ -447,26 +447,7 @@ double eval_block(
       if ((int)hist.size() > kLookback) hist.pop_front();
     }
 
-    double mx = 0.0;
-    for (arma::uword j : ws.act) {
-      ws.vc[j] /= u;
-      if (ws.vc[j] > mx) mx = ws.vc[j];
-    }
-    if (prune > 0.0) {
-      const double thr = prune * mx;
-      double kept = 0.0;
-      ws.nact.clear();
-      for (arma::uword j : ws.act) {
-        if (ws.vc[j] >= thr) {
-          ws.nact.push_back(j);
-          kept += ws.vc[j];
-        } else {
-          ws.vc[j] = 0.0;
-        }
-      }
-      std::swap(ws.act, ws.nact);
-      for (arma::uword j : ws.act) ws.vc[j] /= kept;
-    }
+    for (arma::uword j : ws.act) ws.vc[j] /= u;
   }
 
   for (arma::uword j : ws.act) ws.vc[j] = 0.0;
@@ -499,7 +480,7 @@ Rcpp::List mmpp_n2ll_arma(
     int link_r = 1, double a_r = 1.0, double l_r = 0.0, double u_r = 0.0,
     int link_m = 1, double a_m = 1.0,
     int struc = 1, bool norm = true, double clip = 0.0,
-    int nthreads = 1, double prune = 0.0, double drop = 0.0)
+    int nthreads = 1, double drop = 0.0)
 {
   const arma::uword N = dt.n_elem;
   if ((arma::uword)id.size() != N || (arma::uword)period.size() != N || (arma::uword)cell.size() != N)
@@ -599,7 +580,7 @@ Rcpp::List mmpp_n2ll_arma(
       const arma::uword b = (arma::uword)bl;
       try {
         block_n2ll[b] = eval_block(blocks[b], period_ptr, dt_ptr, cell_ptr, Q, L_mat, np_l,
-                                   gdiag, alpha_0, np_g, eq_prec, prune, drop,
+                                   gdiag, alpha_0, np_g, eq_prec, drop,
                                    ctl, zo[b], wss[tid]);
       } catch (...) {
 #ifdef _OPENMP

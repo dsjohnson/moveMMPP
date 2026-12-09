@@ -14,7 +14,6 @@
 #'   models. Defaults to equal-length periods over \code{[0, max_time]}.
 #' @param start_time Origin \code{POSIXct} timestamp for simulated observations. Defaults to
 #'   \code{Sys.time()}.
-#' @importFrom Matrix diag
 #' @importFrom methods as
 #' @importFrom stats rexp rpois runif
 #' @author Devin S. Johnson, Brett T. McClintock

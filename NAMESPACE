@@ -37,22 +37,13 @@ export(mmpp_n2ll_grad)
 export(predict_mmpp)
 export(process_data)
 export(sim_mmpp)
-import(dplyr)
-import(lubridate)
-import(numDeriv)
-import(optimx)
-import(tidyr, except=expand)
 importFrom(Matrix,
-  Matrix,
   diag,
-  expand,
-  lu,
   solve,
   t
 )
 importFrom(graphics,plot)
 importFrom(methods,as)
-importFrom(rARPACK,eigs)
 importFrom(sf,
   st_drop_geometry,
   st_geometry_type
@@ -88,5 +79,4 @@ importFrom(terra,
   xFromCell,
   yFromCell
 )
-importFrom(units,set_units)
 useDynLib(moveMMPP, .registration=TRUE)

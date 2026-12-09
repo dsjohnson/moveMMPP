@@ -10,8 +10,7 @@ get_lim_ud(
   period = 1L,
   hpd = NULL,
   clip = TRUE,
-  method = NULL,
-  ...
+  method = NULL
 )
 }
 \arguments{
@@ -27,13 +26,17 @@ to \code{1L}.}
 
 \item{clip}{Logical. Apply model \code{clip} (if any)? Defaults to \code{TRUE}.}
 
-\item{method}{Eigen/nullspace method: \code{"lu"} (sparse solve of the deflated balance equations), \code{"arpack"}, or \code{"closed"}
-(default for reversible \code{struc = "logistic"} models).}
-
-\item{...}{Extra arguments passed to \code{\link[rARPACK]{eigs}}.}
+\item{method}{\code{"lu"} (sparse solve of the deflated balance equations; see Details)
+or \code{"closed"} (default for reversible \code{struc = "logistic"} models).}
 }
 \description{
 Get the limiting utilization distribution of the CTMC movement process
+}
+\details{
+For \code{method = "lu"} the stationary distribution \eqn{\pi Q = 0} is computed
+by fixing \eqn{\pi_k = 1} for the state \eqn{k} with the largest exit rate and solving the
+remaining \eqn{(n-1) \times (n-1)} sparse system, which is non-singular for an
+irreducible \eqn{Q}, then normalising.
 }
 \author{
 Devin S. Johnson

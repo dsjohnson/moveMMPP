@@ -66,7 +66,7 @@ run_tv_bench <- function(nx, n_ind = 30L, n_years = 3L, seed = 6219L) {
   Q_list <- lapply(seq_len(np), \(p) {
     Xb_r <- true_beta_q_r[1] + true_beta_q_r[2] * hab1 + true_beta_q_r[3] * sst_mat[, p]
     Xb_m <- true_beta_q_m[1] * hab2[to_idx] + true_beta_q_m[2] * sst_mat[to_idx, p]
-    moveMMPP:::load_Q_mult(from_to, Xb_r, Xb_m, nc, link_r = 2L, link_m = 2L, norm = TRUE)
+    moveMMPP:::build_Q_sparse(from_to, Xb_r, Xb_m, nc, link_r = 2L, link_m = 2L, norm = TRUE)
   })
   L_mat <- sapply(seq_len(np), \(p) {
     exp(true_beta_l[1] + true_beta_l[2] * hab1 + true_beta_l[3] * eff_mat[, p])

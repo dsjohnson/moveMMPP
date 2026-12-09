@@ -117,7 +117,7 @@ t_s1 <- proc.time()[3]
 np1 <- 4L
 max_t1 <- 120
 true1 <- c(-1.4, 0.6, 0.25, -0.7, 0.35, 0.8) # bl(3), bqr(2), bqm(1)
-Q1_true <- moveMMPP:::load_Q_mult(
+Q1_true <- moveMMPP:::build_Q_sparse(
   from_to,
   true1[4] + true1[5] * ddl_base$q_r$hab1,
   true1[6] * ddl_base$q_r$hab2[to_idx],
@@ -201,7 +201,7 @@ eff_mat <- terra::values(eff_stack, mat = TRUE)[valid_cells, , drop = FALSE]
 
 true2 <- c(-1.8, 0.5, 0.7, -0.9, 0.3, 0.6, 0.7, 0.8) # bl(3), bqr(3), bqm(2)
 Q2_list <- lapply(seq_len(np2), \(p) {
-  moveMMPP:::load_Q_mult(
+  moveMMPP:::build_Q_sparse(
     from_to,
     true2[4] + true2[5] * ddl_base$q_r$hab1 + true2[6] * sst_mat[, p],
     true2[7] * ddl_base$q_r$hab2[to_idx] + true2[8] * sst_mat[to_idx, p],
@@ -277,7 +277,7 @@ t_s3 <- proc.time()[3]
 true3 <- c(-1.5, 0.5, -0.4, 0.5, 0.9, -0.7) # bl(2), bqr(2), bqm(2: hab1, hab2)
 U_cap <- 2.0
 pot_true <- true3[5] * ddl_base$q_r$hab1 + true3[6] * ddl_base$q_r$hab2
-Q3_true <- moveMMPP:::load_Q_mult(
+Q3_true <- moveMMPP:::build_Q_sparse(
   from_to,
   true3[3] + true3[4] * ddl_base$q_r$hab1,
   pot_true[to_idx] - pot_true[from_idx],

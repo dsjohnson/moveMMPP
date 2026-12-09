@@ -13,22 +13,10 @@ brute_n2ll <- function(par, data_list) {
   dl <- data_list
   ns <- dl$ns
   np <- dl$np
-  np_l <- if (!is.null(dl$np_l)) dl$np_l else np
-  np_q <- if (!is.null(dl$np_q)) dl$np_q else 1L
+  np_l <- dl$np_l
+  np_q <- dl$np_q
 
-  lp <- moveMMPP:::extract_linpreds(par, dl)
-  L_mat <- moveMMPP:::load_L(
-    period_l = dl$period_l,
-    cell_l = dl$cell_l,
-    fix_l = dl$fix_l,
-    Xb_l = lp$Xb_l,
-    ns = ns,
-    np = np_l,
-    link_l = moveMMPP:::link_code(dl$link_l),
-    a_l = dl$a_l,
-    l_l = if (!is.null(dl$l_l)) dl$l_l else 0,
-    u_l = if (!is.null(dl$u_l)) dl$u_l else 0
-  )
+  L_mat <- moveMMPP:::get_L(par, dl)
   Q_list <- lapply(seq_len(np_q), \(p) as.matrix(get_Q(list(par = par, data_list = dl), period = p)))
 
   N <- dl$N
@@ -82,7 +70,7 @@ make_sim_dataset <- function(r, n_ind = 3, max_time = 25, aug = "10 days", seed 
   list(proc = proc, raw = sim$obs)
 }
 
-test_that("mmpp_ll matches brute-force expm and legacy mmpp_arma", {
+test_that("mmpp_ll matches brute-force expm", {
   r <- make_test_grid(5, 5, seed = 2183)
   sim <- make_sim_dataset(r, n_ind = 3, max_time = 20, aug = "7 days", seed = 2184)
   ddl <- make_design_data(sim$proc, r)
@@ -105,18 +93,6 @@ test_that("mmpp_ll matches brute-force expm and legacy mmpp_arma", {
   dl_drop <- f0$data_list
   dl_drop$drop <- 1e-8
   expect_equal(mmpp_ll(par, dl_drop), val_exact, tolerance = 1e-6)
-
-  # Legacy mmpp_arma entry point matches
-  dl <- f0$data_list
-  lp <- moveMMPP:::extract_linpreds(par, dl)
-  val_leg <- moveMMPP:::mmpp_arma(
-    dl$id, dl$period, dl$dt, dl$cell, dl$ns, dl$np,
-    lp$Xb_l, dl$fix_l, dl$period_l, dl$cell_l,
-    dl$from_to, lp$Xb_q_r, lp$Xb_q_m,
-    eq_prec = dl$eq_prec, link_l = 1L, link_r = 1L, link_m = 1L,
-    struc = 1L, a_l = dl$a_l, a_r = dl$a_r, a_m = dl$a_m, norm = dl$norm
-  )$n2ll
-  expect_equal(val_leg, val_exact, tolerance = 1e-7)
 })
 
 test_that("analytic gradient matches numDeriv::grad across all structures, links, clip, and fix_l", {
@@ -276,7 +252,7 @@ test_that("step-adaptive uniformization handles large spatial rate contrasts acc
   expect_equal(attr(vg, "gradient"), g_num, tolerance = 1e-4)
 })
 
-test_that("legacy mmpp_arma handles period-collapsed lambda (np_l = 1 < np)", {
+test_that("period-collapsed lambda (np_l = 1 < np) matches brute force", {
   r <- make_test_grid(5, 5, seed = 2191)
   sim <- make_sim_dataset(r, n_ind = 3, max_time = 20, aug = "7 days", seed = 2192)
   ddl <- make_design_data(sim$proc, r)
@@ -291,16 +267,62 @@ test_that("legacy mmpp_arma handles period-collapsed lambda (np_l = 1 < np)", {
   expect_gt(dl$np, 1L)
   expect_equal(dl$np_l, 1L)
   par <- c(-0.5, 0.3, -0.2, 0.3, 0.5)
-  lp <- moveMMPP:::extract_linpreds(par, dl)
-  val_leg <- moveMMPP:::mmpp_arma(
-    dl$id, dl$period, dl$dt, dl$cell, dl$ns, dl$np,
-    lp$Xb_l, dl$fix_l, dl$period_l, dl$cell_l,
-    dl$from_to, lp$Xb_q_r, lp$Xb_q_m,
-    eq_prec = dl$eq_prec, link_l = 2L, link_r = 2L, link_m = 2L,
-    struc = 1L, norm = TRUE
-  )$n2ll
-  expect_true(is.finite(val_leg))
-  expect_equal(val_leg, mmpp_ll(par, dl), tolerance = 1e-10)
+  expect_equal(mmpp_ll(par, dl), brute_n2ll(par, dl), tolerance = 1e-7)
+})
+
+test_that("get_Q matches an independent R construction for every struc, link, and clip", {
+  r <- make_test_grid(5, 5, seed = 5101)
+  sim <- make_sim_dataset(r, n_ind = 3, max_time = 20, aug = "7 days", seed = 5102)
+  ddl <- make_design_data(sim$proc, r)
+  sp <- function(x, a) pmax(0, x) + log1p(exp(-abs(a * x))) / a
+  ref_Q <- function(par, dl, clip) {
+    lp <- moveMMPP:::extract_linpreds(par, dl)
+    ns <- dl$ns
+    lr <- switch(dl$link_r,
+      soft_plus = sp(lp$Xb_q_r, dl$a_r), log = exp(lp$Xb_q_r),
+      logit = dl$l_r + (dl$u_r - dl$l_r) * plogis(lp$Xb_q_r))
+    m <- switch(dl$link_m,
+      soft_plus = sp(lp$Xb_q_m, dl$a_m), log = exp(lp$Xb_q_m), logistic = plogis(lp$Xb_q_m))
+    i <- dl$from_to[1, ] + 1L
+    j <- dl$from_to[2, ] + 1L
+    Q <- matrix(0, ns, ns)
+    if (dl$struc == "add") {
+      Q[cbind(i, j)] <- lr[i] + m
+    } else if (dl$norm) {
+      Q[cbind(i, j)] <- lr[i] * m / tapply(m, factor(i, levels = seq_len(ns)), sum)[i]
+    } else {
+      Q[cbind(i, j)] <- lr[i] * m
+    }
+    out <- rowSums(Q)
+    if (dl$struc == "mult" && dl$norm) out <- lr
+    if (clip > 0 && !(dl$struc != "add" && dl$link_r == "logit")) {
+      f <- pmin(1, clip / out)
+      Q <- Q * f
+      out <- out * f
+    }
+    diag(Q) <- -out
+    Q
+  }
+  cfgs <- list(
+    mmpp_control(q_r = mmpp_model(~ hab1, link = "soft_plus", a = 2),
+                 q_m = mmpp_model(~ hab2, link = "log"), struc = "mult", norm = TRUE, clip = 0.6),
+    mmpp_control(q_r = mmpp_model(~ hab1, link = "log"),
+                 q_m = mmpp_model(~ hab2, link = "soft_plus"), struc = "mult", norm = FALSE, clip = 0.6),
+    mmpp_control(q_r = mmpp_model(~ hab1, link = "soft_plus"),
+                 q_m = mmpp_model(~ hab2, link = "log"), struc = "add", clip = 0.6),
+    mmpp_control(q_r = mmpp_model(~ hab1, link = "logit", L = 0.1, U = 2),
+                 q_m = mmpp_model(~ hab2), struc = "logistic", clip = 0.6)
+  )
+  for (mp in cfgs) {
+    dl <- fit_mmpp(sim$proc, ddl, model_parameters = mp, fit = FALSE, drop = 0)$data_list
+    par <- seq(-0.6, 0.6, length.out = max(unlist(dl$par_map)))
+    fit <- list(par = par, data_list = dl)
+    for (cl in c(FALSE, TRUE)) {
+      expect_equal(get_Q(fit, clip = cl, sparse = FALSE),
+                   ref_Q(par, dl, if (cl) dl$clip else 0),
+                   tolerance = 1e-12, ignore_attr = TRUE)
+    }
+  }
 })
 
 test_that("get_lim_ud is robust where a sparse LU of singular t(Q) fails", {

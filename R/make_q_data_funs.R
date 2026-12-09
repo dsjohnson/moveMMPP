@@ -2,7 +2,6 @@
 ### Q data for {terra} rasters
 ###-----------------------------------------------------------------------------
 #' @importFrom terra compareGeom xFromCell yFromCell adjacent ncell values
-#' @import dplyr
 make_q_data_rast <- function(cell_data, directions = "rook", rast_mask = NULL, ...) {
   mask <- cell <- from_cell <- NULL
 
@@ -68,7 +67,6 @@ make_q_data_rast <- function(cell_data, directions = "rook", rast_mask = NULL, .
 ###-----------------------------------------------------------------------------
 #' @importFrom sf st_drop_geometry st_geometry_type
 #' @importFrom spdep poly2nb
-#' @import dplyr
 make_q_data_sf <- function(cell_data, cell_name, ...) {
   if (!all(sf::st_geometry_type(cell_data) %in% c("POLYGON", "MULTIPOLYGON"))) {
     stop("'cell_data' all geometry types must be POLYGON or MULTIPOLYGON!")
