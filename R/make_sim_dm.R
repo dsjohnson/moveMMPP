@@ -5,6 +5,9 @@
 #' @export
 #' @author Devin S. Johnson
 make_sim_dm <- function(ddl, model_parameters = mmpp_control()) {
+  if (!inherits(model_parameters, "mmpp_cont")) {
+    stop("'model_parameters' must be created with mmpp_control().")
+  }
   dml <- dm_lambda(model_parameters$lambda$form, ddl)
   dmq_r <- dm_q_r(model_parameters$q_r$form, ddl)
   if (identical(model_parameters$struc, "logistic")) {

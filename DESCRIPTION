@@ -10,17 +10,26 @@ Description: Using animal resight data, the package functions allow the user to
 License: GPL (>= 2)
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-Depends:
+Depends: 
     R (>= 4.1.0), Matrix
 Imports: 
-    dplyr, ggplot2, methods, sf, spdep, tidyr, units, utils, lubridate, optimx, numDeriv, terra, rARPACK
-Suggests:
+    dplyr,
+    ggplot2,
+    lubridate,
+    methods,
+    numDeriv,
+    optimx,
+    sf,
+    spdep,
+    stats,
+    terra,
+    utils
+Suggests: 
     knitr, rmarkdown, testthat (>= 3.0.0)
 VignetteBuilder: knitr
 LinkingTo: 
-    Rcpp (>= 1.1.0), RcppArmadillo (>= 15.0.2), expQ2
-Remotes: 
-    dsjohnson/expQ2
+    Rcpp (>= 1.1.0),
+    RcppArmadillo (>= 15.0.2)
 NeedsCompilation: yes
 Config/roxygen2/version: 8.1.0
 Config/testthat/edition: 3

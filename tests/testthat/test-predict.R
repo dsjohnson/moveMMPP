@@ -40,12 +40,7 @@ test_that("predict_mmpp matches brute-force expm forward-backward smoothing", {
 
   # Compare interior auxiliary rows against brute-force expm forward-backward
   Q <- as.matrix(get_Q(fit))
-  lp <- moveMMPP:::extract_linpreds(fit$par, fit$data_list)
-  L_vec <- as.numeric(moveMMPP:::load_L(
-    fit$data_list$period_l, fit$data_list$cell_l, fit$data_list$fix_l,
-    lp$Xb_l, fit$data_list$ns, fit$data_list$np_l,
-    moveMMPP:::link_code(fit$data_list$link_l), fit$data_list$a_l
-  )[, 1])
+  L_vec <- moveMMPP:::get_L(fit$par, fit$data_list)[, 1]
   G <- Q - diag(L_vec)
 
   times <- pred1$times

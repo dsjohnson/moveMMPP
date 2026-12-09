@@ -32,7 +32,7 @@ predict_mmpp <- function(
   dl <- fit$data_list
   ns <- dl$ns
   np <- dl$np
-  if (is.null(nthreads)) nthreads <- if (is.null(dl$nthreads)) 1L else dl$nthreads
+  if (is.null(nthreads)) nthreads <- dl$nthreads
 
   time_unit <- attr(data, "time_unit")
   if (is.null(time_unit)) time_unit <- "days"
@@ -95,44 +95,16 @@ predict_mmpp <- function(
   period_adj[period_adj > np] <- np
 
   lp <- extract_linpreds(fit$par, dl)
-  from_to <- get_from_to(dl)
-  np_l <- if (!is.null(dl$np_l)) as.integer(dl$np_l) else np
-  np_q <- if (!is.null(dl$np_q)) as.integer(dl$np_q) else 1L
-
-  out <- mmpp_predict_joint_arma(
-    id = as.integer(as.integer(factor(dat$id)) - 1L),
-    period = as.integer(period_adj - 1L),
-    dt = as.numeric(dat$delta),
-    cell = as.integer(dat$cellx - 1L),
-    ns = as.integer(ns),
-    np = as.integer(np),
-    Xb_l = lp$Xb_l,
-    fix_l = dl$fix_l,
-    period_l = as.integer(dl$period_l),
-    cell_l = as.integer(dl$cell_l),
-    np_l = np_l,
-    from_to = from_to,
-    Xb_q_r = lp$Xb_q_r,
-    Xb_q_m = lp$Xb_q_m,
-    np_q = np_q,
-    eq_prec = dl$eq_prec,
-    trunc_tol = trunc_tol,
-    link_l = link_code(dl$link_l),
-    a_l = dl$a_l,
-    l_l = if (!is.null(dl$l_l)) dl$l_l else 0,
-    u_l = if (!is.null(dl$u_l)) dl$u_l else 0,
-    link_r = link_code(dl$link_r),
-    a_r = dl$a_r,
-    l_r = if (!is.null(dl$l_r)) dl$l_r else 0,
-    u_r = if (!is.null(dl$u_r)) dl$u_r else 0,
-    link_m = link_code(dl$link_m),
-    a_m = dl$a_m,
-    struc = struc_code(dl$struc),
-    norm = isTRUE(dl$norm),
-    clip = if (!is.null(dl$clip)) dl$clip else 0,
-    nthreads = as.integer(nthreads),
-    drop = drop
-  )
+  out <- do.call(mmpp_predict_joint_arma, c(
+    list(
+      id = as.integer(factor(dat$id)) - 1L,
+      period = as.integer(period_adj - 1L),
+      dt = as.numeric(dat$delta),
+      cell = as.integer(dat$cellx - 1L)
+    ),
+    engine_args(dl, lp),
+    list(trunc_tol = trunc_tol, nthreads = as.integer(nthreads), drop = drop)
+  ))
 
   if (length(out$zero_obs)) {
     warning(

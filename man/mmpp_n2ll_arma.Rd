@@ -35,7 +35,6 @@ mmpp_n2ll_arma(
   norm = TRUE,
   clip = 0,
   nthreads = 1L,
-  prune = 0,
   drop = 0
 )
 }

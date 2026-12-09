@@ -16,47 +16,21 @@ make_sim_par <- function(sim_dm, par) {
   }
 
   from_to <- t(as.matrix(sim_dm$from_to)) - 1L
-  ns <- if (!is.null(sim_dm$ns)) sim_dm$ns else nrow(sim_dm$X_l)
-  np <- if (!is.null(sim_dm$np)) sim_dm$np else 1L
+  ns <- sim_dm$ns
+  np <- sim_dm$np
   E <- ncol(from_to)
 
   Xb_l <- as.vector(sim_dm$X_l %*% par$beta_l)
   Xb_q_r <- as.vector(sim_dm$X_q_r %*% par$beta_q_r)
   Xb_q_m <- if (length(par$beta_q_m)) as.vector(sim_dm$X_q_m %*% par$beta_q_m) else rep(0, E)
 
-  link_l <- mp$lambda$link
-  a_l <- mp$lambda$a
-  l_l <- if (!is.null(mp$lambda$L)) mp$lambda$L else 0
-  u_l <- if (!is.null(mp$lambda$U)) mp$lambda$U else 0
-
-  link_r <- mp$q_r$link
-  a_r <- mp$q_r$a
-  l_r <- if (!is.null(mp$q_r$L)) mp$q_r$L else 0
-  u_r <- if (!is.null(mp$q_r$U)) mp$q_r$U else 0
-
-  link_m <- if (identical(mp$struc, "logistic")) "logistic" else mp$q_m$link
-  a_m <- mp$q_m$a
-  norm <- isTRUE(mp$norm)
-  clip <- if (!is.null(mp$clip)) mp$clip else 0
-
   build_Qp <- function(r_p, m_p) {
-    if (mp$struc %in% c("mult", "logistic")) {
-      load_Q_mult(
-        from_to, r_p, m_p, ns,
-        link_r = link_code(link_r),
-        link_m = link_code(link_m),
-        a_r = a_r, a_m = a_m, norm = norm,
-        l_r = l_r, u_r = u_r, clip = clip
-      )
-    } else {
-      load_Q_add(
-        from_to, r_p, m_p, ns,
-        link_r = link_code(link_r),
-        link_m = link_code(link_m),
-        a_r = a_r, a_m = a_m,
-        l_r = l_r, u_r = u_r, clip = clip
-      )
-    }
+    build_Q_sparse(
+      from_to, r_p, m_p, ns,
+      link_r = link_code(mp$q_r$link), a_r = mp$q_r$a, l_r = mp$q_r$L, u_r = mp$q_r$U,
+      link_m = link_code(mp$q_m$link), a_m = mp$q_m$a,
+      struc = struc_code(mp$struc), norm = mp$norm, clip = mp$clip
+    )
   }
 
   r_tv <- length(Xb_q_r) == ns * np && np > 1L
@@ -71,19 +45,9 @@ make_sim_par <- function(sim_dm, par) {
     Q <- build_Qp(Xb_q_r, Xb_q_m)
   }
 
-  per_l <- if (!is.null(sim_dm$period_l)) sim_dm$period_l - 1L else rep(0L, ns)
-  cel_l <- if (!is.null(sim_dm$cell_l)) sim_dm$cell_l - 1L else seq_len(ns) - 1L
-  L <- load_L(
-    period_l = per_l,
-    cell_l = cel_l,
-    fix_l = sim_dm$fix_l,
-    Xb_l = Xb_l,
-    ns = ns,
-    np = np,
-    link_l = link_code(link_l),
-    a_l = a_l,
-    l_l = l_l,
-    u_l = u_l
+  L <- build_L_mat(
+    as.integer(sim_dm$period_l - 1L), as.integer(sim_dm$cell_l - 1L), sim_dm$fix_l, Xb_l, ns, np,
+    link_l = link_code(mp$lambda$link), a_l = mp$lambda$a, l_l = mp$lambda$L, u_l = mp$lambda$U
   )
 
   list(Q = Q, L = L)

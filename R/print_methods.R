@@ -16,13 +16,11 @@ NULL
 print.mmpp_fit <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
   dl <- x$data_list
   mp <- x$model_parameters
-  struc_str <- if (!is.null(dl$struc)) dl$struc else if (!is.null(mp$struc)) mp$struc else "unknown"
+  cat("MMPP movement model fit (struc = \"", dl$struc, "\")\n", sep = "")
 
-  cat("MMPP movement model fit (struc = \"", struc_str, "\")\n", sep = "")
-
-  n_sight <- if (!is.null(dl$cell)) sum(!is.na(dl$cell)) else dl$N
-  n_quad <- if (!is.null(dl$N) && !is.null(n_sight)) dl$N - n_sight else 0L
-  n_id <- if (!is.null(x$id_info)) nrow(x$id_info) else length(unique(dl$id))
+  n_sight <- sum(!is.na(dl$cell))
+  n_quad <- dl$N - n_sight
+  n_id <- nrow(x$id_info)
   cat(
     "  Sightings    : ", n_sight,
     if (n_quad > 0L) paste0(" (+ ", n_quad, " quad rows)") else "",
@@ -30,31 +28,21 @@ print.mmpp_fit <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
     sep = ""
   )
 
-  if (!is.null(dl$ns)) {
-    np_l <- if (!is.null(dl$np_l)) dl$np_l else dl$np
-    np_q <- if (!is.null(dl$np_q)) dl$np_q else 1L
-    cat(
-      "  Habitat      : ", dl$ns, " cells, ", length(dl$from), " directed edges, ",
-      dl$np, " ", if (dl$np == 1L) "period" else "periods",
-      " (lambda: ", if (np_l > 1L) "time-varying" else "static",
-      ", Q: ", if (np_q > 1L) "time-varying" else "static", ")\n",
-      sep = ""
-    )
-  }
+  cat(
+    "  Habitat      : ", dl$ns, " cells, ", ncol(dl$from_to), " directed edges, ",
+    dl$np, " ", if (dl$np == 1L) "period" else "periods",
+    " (lambda: ", if (dl$np_l > 1L) "time-varying" else "static",
+    ", Q: ", if (dl$np_q > 1L) "time-varying" else "static", ")\n",
+    sep = ""
+  )
 
-  if (!is.null(mp$lambda)) {
-    cat("  Detection    : ", format_mmpp_mod(mp$lambda, link_override = dl$link_l), "\n", sep = "")
-  }
-  if (!is.null(mp$q_r)) {
-    cat("  Residency    : ", format_mmpp_mod(mp$q_r, link_override = dl$link_r), "\n", sep = "")
-  }
-  if (!is.null(mp$q_m)) {
-    cat("  Movement     : ", format_mmpp_mod(mp$q_m, link_override = dl$link_m), "\n", sep = "")
-  }
+  cat("  Detection    : ", format_mmpp_mod(mp$lambda), "\n", sep = "")
+  cat("  Residency    : ", format_mmpp_mod(mp$q_r), "\n", sep = "")
+  cat("  Movement     : ", format_mmpp_mod(mp$q_m), "\n", sep = "")
 
   cat(
-    "  Options      : norm = ", isTRUE(dl$norm),
-    ", clip = ", if (is.null(dl$clip)) 0 else dl$clip, "\n",
+    "  Options      : norm = ", dl$norm,
+    ", clip = ", dl$clip, "\n",
     sep = ""
   )
 
@@ -217,19 +205,19 @@ print.mmpp_cont <- function(x, ...) {
   cat("  Residency (q_r)    : ", format_mmpp_mod(x$q_r), "\n", sep = "")
   cat("  Movement  (q_m)    : ", format_mmpp_mod(x$q_m), "\n", sep = "")
   cat(
-    "  Options            : norm = ", isTRUE(x$norm),
-    ", clip = ", if (is.null(x$clip)) 0 else x$clip, "\n",
+    "  Options            : norm = ", x$norm,
+    ", clip = ", x$clip, "\n",
     sep = ""
   )
   invisible(x)
 }
 
 #' @noRd
-format_mmpp_mod <- function(mod, link_override = NULL) {
+format_mmpp_mod <- function(mod) {
   f_str <- paste(deparse(mod$form), collapse = " ")
-  lnk <- if (!is.null(link_override)) link_override else mod$link
+  lnk <- mod$link
   extra <- character(0L)
-  if (identical(lnk, "soft_plus") && !is.null(mod$a)) {
+  if (identical(lnk, "soft_plus")) {
     extra <- c(extra, paste0("a = ", mod$a))
   } else if (identical(lnk, "logit")) {
     extra <- c(extra, paste0("L = ", mod$L), paste0("U = ", mod$U))

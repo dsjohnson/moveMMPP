@@ -9,8 +9,6 @@
 #'   by \code{seq.POSIXt(by = ...)} (e.g., \code{"1 year"}, \code{"1 month"}).
 #' @param time_unit Time unit for elapsed time differences \code{delta} (passed to
 #'   \code{units<-}). Defaults to \code{"days"}.
-#' @import dplyr lubridate
-#' @rawNamespace import(tidyr, except=expand)
 #' @export
 process_data <- function(data, cell_name = NULL, aug_timestamp = NULL, time_unit = "days") {
   if (is.null(cell_name)) {

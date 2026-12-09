@@ -9,9 +9,19 @@ struc_code <- function(struc) {
 }
 
 #' @noRd
-get_from_to <- function(data_list) {
-  if (!is.null(data_list$from_to)) return(data_list$from_to)
-  rbind(as.integer(data_list$from), as.integer(data_list$to))
+# Arguments shared by the C++ likelihood, gradient, and prediction engines.
+engine_args <- function(data_list, lp) {
+  dl <- data_list
+  list(
+    ns = dl$ns, np = dl$np,
+    Xb_l = lp$Xb_l, fix_l = dl$fix_l, period_l = dl$period_l, cell_l = dl$cell_l, np_l = dl$np_l,
+    from_to = dl$from_to, Xb_q_r = lp$Xb_q_r, Xb_q_m = lp$Xb_q_m, np_q = dl$np_q,
+    eq_prec = dl$eq_prec,
+    link_l = link_code(dl$link_l), a_l = dl$a_l, l_l = dl$l_l, u_l = dl$u_l,
+    link_r = link_code(dl$link_r), a_r = dl$a_r, l_r = dl$l_r, u_r = dl$u_r,
+    link_m = link_code(dl$link_m), a_m = dl$a_m,
+    struc = struc_code(dl$struc), norm = dl$norm, clip = dl$clip
+  )
 }
 
 #' @noRd
@@ -23,8 +33,7 @@ extract_linpreds <- function(par, data_list) {
 
   Xb_l <- as.vector(data_list$X_l %*% beta_l)
   Xb_q_r <- as.vector(data_list$X_q_r %*% beta_q_r)
-  n_m <- if (!is.null(data_list$X_q_m)) nrow(data_list$X_q_m) else length(data_list$from)
-  Xb_q_m <- if (length(beta_q_m)) as.vector(data_list$X_q_m %*% beta_q_m) else rep(0, n_m)
+  Xb_q_m <- if (length(beta_q_m)) as.vector(data_list$X_q_m %*% beta_q_m) else rep(0, nrow(data_list$X_q_m))
 
   list(Xb_l = Xb_l, Xb_q_r = Xb_q_r, Xb_q_m = Xb_q_m)
 }
@@ -41,55 +50,11 @@ extract_linpreds <- function(par, data_list) {
 mmpp_ll <- function(par, data_list, by_id = FALSE, debug = 0, ...) {
   if (debug > 0) browser()
   lp <- extract_linpreds(par, data_list)
-  from_to <- get_from_to(data_list)
-
-  np <- as.integer(data_list$np)
-  np_l <- if (!is.null(data_list$np_l)) as.integer(data_list$np_l) else np
-  np_q <- if (!is.null(data_list$np_q)) as.integer(data_list$np_q) else 1L
-
-  l_l <- if (!is.null(data_list$l_l)) data_list$l_l else 0
-  u_l <- if (!is.null(data_list$u_l)) data_list$u_l else 0
-  l_r <- if (!is.null(data_list$l_r)) data_list$l_r else 0
-  u_r <- if (!is.null(data_list$u_r)) data_list$u_r else 0
-  clip <- if (!is.null(data_list$clip)) data_list$clip else 0
-  nthreads <- if (!is.null(data_list$nthreads)) as.integer(data_list$nthreads) else 1L
-  prune <- if (!is.null(data_list$prune)) data_list$prune else 0
-  drop <- if (!is.null(data_list$drop)) data_list$drop else 0
-
-  r <- mmpp_n2ll_arma(
-    id = as.integer(data_list$id),
-    period = as.integer(data_list$period),
-    dt = data_list$dt,
-    cell = as.integer(data_list$cell),
-    ns = as.integer(data_list$ns),
-    np = np,
-    Xb_l = lp$Xb_l,
-    fix_l = data_list$fix_l,
-    period_l = as.integer(data_list$period_l),
-    cell_l = as.integer(data_list$cell_l),
-    np_l = np_l,
-    from_to = from_to,
-    Xb_q_r = lp$Xb_q_r,
-    Xb_q_m = lp$Xb_q_m,
-    np_q = np_q,
-    eq_prec = data_list$eq_prec,
-    link_l = link_code(data_list$link_l),
-    a_l = data_list$a_l,
-    l_l = l_l,
-    u_l = u_l,
-    link_r = link_code(data_list$link_r),
-    a_r = data_list$a_r,
-    l_r = l_r,
-    u_r = u_r,
-    link_m = link_code(data_list$link_m),
-    a_m = data_list$a_m,
-    struc = struc_code(data_list$struc),
-    norm = isTRUE(data_list$norm),
-    clip = clip,
-    nthreads = nthreads,
-    prune = prune,
-    drop = drop
-  )
+  r <- do.call(mmpp_n2ll_arma, c(
+    list(id = data_list$id, period = data_list$period, dt = data_list$dt, cell = data_list$cell),
+    engine_args(data_list, lp),
+    list(nthreads = data_list$nthreads, drop = data_list$drop)
+  ))
 
   out <- if (by_id) as.numeric(r$n2ll) else sum(r$n2ll)
   if (length(r$zero_obs)) attr(out, "zero_obs") <- r$zero_obs
@@ -115,68 +80,13 @@ mmpp_ll <- function(par, data_list, by_id = FALSE, debug = 0, ...) {
 mmpp_n2ll_grad <- function(par, data_list, by_id = FALSE, debug = 0, ...) {
   if (debug > 0) browser()
   lp <- extract_linpreds(par, data_list)
-  from_to <- get_from_to(data_list)
   par_map <- data_list$par_map
-
-  np <- as.integer(data_list$np)
-  np_l <- if (!is.null(data_list$np_l)) as.integer(data_list$np_l) else np
-  np_q <- if (!is.null(data_list$np_q)) as.integer(data_list$np_q) else 1L
-
-  X_l <- as.matrix(data_list$X_l)
-  X_q_r <- as.matrix(data_list$X_q_r)
-  X_q_m <- data_list$X_q_m
-  if (is.null(X_q_m) || ncol(X_q_m) == 0L) {
-    X_q_m <- matrix(0, nrow = length(lp$Xb_q_m), ncol = 0L)
-  } else {
-    X_q_m <- as.matrix(X_q_m)
-  }
-
-  l_l <- if (!is.null(data_list$l_l)) data_list$l_l else 0
-  u_l <- if (!is.null(data_list$u_l)) data_list$u_l else 0
-  l_r <- if (!is.null(data_list$l_r)) data_list$l_r else 0
-  u_r <- if (!is.null(data_list$u_r)) data_list$u_r else 0
-  clip <- if (!is.null(data_list$clip)) data_list$clip else 0
-  nthreads <- if (!is.null(data_list$nthreads)) as.integer(data_list$nthreads) else 1L
-  prune <- if (!is.null(data_list$prune)) data_list$prune else 0
-  drop <- if (!is.null(data_list$drop)) data_list$drop else 0
-
-  r <- mmpp_n2ll_grad_arma(
-    id = as.integer(data_list$id),
-    period = as.integer(data_list$period),
-    dt = data_list$dt,
-    cell = as.integer(data_list$cell),
-    ns = as.integer(data_list$ns),
-    np = np,
-    Xb_l = lp$Xb_l,
-    X_l = X_l,
-    fix_l = data_list$fix_l,
-    period_l = as.integer(data_list$period_l),
-    cell_l = as.integer(data_list$cell_l),
-    np_l = np_l,
-    from_to = from_to,
-    Xb_q_r = lp$Xb_q_r,
-    Xb_q_m = lp$Xb_q_m,
-    X_q_r = X_q_r,
-    X_q_m = X_q_m,
-    np_q = np_q,
-    eq_prec = data_list$eq_prec,
-    link_l = link_code(data_list$link_l),
-    a_l = data_list$a_l,
-    l_l = l_l,
-    u_l = u_l,
-    link_r = link_code(data_list$link_r),
-    a_r = data_list$a_r,
-    l_r = l_r,
-    u_r = u_r,
-    link_m = link_code(data_list$link_m),
-    a_m = data_list$a_m,
-    struc = struc_code(data_list$struc),
-    norm = isTRUE(data_list$norm),
-    clip = clip,
-    nthreads = nthreads,
-    prune = prune,
-    drop = drop
-  )
+  r <- do.call(mmpp_n2ll_grad_arma, c(
+    list(id = data_list$id, period = data_list$period, dt = data_list$dt, cell = data_list$cell),
+    engine_args(data_list, lp),
+    list(X_l = data_list$X_l, X_q_r = data_list$X_q_r, X_q_m = data_list$X_q_m,
+         nthreads = data_list$nthreads, drop = data_list$drop)
+  ))
 
   ord <- c(par_map$beta_l, par_map$beta_q_r, par_map$beta_q_m)
   G <- r$grad
@@ -240,9 +150,9 @@ lim_ud_logistic <- function(par, data_list, period = 1L, clip = TRUE) {
     stop("'data_list' must use struc = \"logistic\".")
   }
   ns <- dl$ns
-  E <- length(dl$from)
+  E <- ncol(dl$from_to)
   pm <- dl$par_map
-  np_q <- if (!is.null(dl$np_q)) dl$np_q else 1L
+  np_q <- dl$np_q
   p_idx <- if (np_q == 1L) 1L else as.integer(period)
 
   r_rows <- if (nrow(dl$X_q_r) == ns) seq_len(ns) else (p_idx - 1L) * ns + seq_len(ns)
@@ -257,12 +167,12 @@ lim_ud_logistic <- function(par, data_list, period = 1L, clip = TRUE) {
   lr <- link_r_eval(as.vector(X_r %*% par[pm$beta_q_r]), dl)
   lam <- lr$f
 
-  clip_v <- if (clip && !is.null(dl$clip)) dl$clip else 0
+  clip_v <- if (clip) dl$clip else 0
   if (clip_v > 0 && dl$link_r != "logit") {
     m_rows <- if (nrow(dl$X_q_m) == E) seq_len(E) else (p_idx - 1L) * E + seq_len(E)
     d <- if (length(b)) as.vector(dl$X_q_m[m_rows, , drop = FALSE] %*% b) else rep(0, E)
     sg <- stats::plogis(d)
-    from <- dl$from + 1L
+    from <- dl$from_to[1L, ] + 1L
     S <- as.numeric(tapply(sg, factor(from, levels = seq_len(ns)), sum))
     S[is.na(S)] <- 0
     clipped <- lam * S > clip_v

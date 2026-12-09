@@ -94,22 +94,10 @@ plot.mmpp_fit <- function(
   coords <- extract_mmpp_fit_cells(x, ddl)
   if (what == "detection") {
     dl <- x$data_list
-    lp <- extract_linpreds(x$par, dl)
-    np_l <- if (!is.null(dl$np_l)) dl$np_l else dl$np
+    np_l <- dl$np_l
     p_idx <- if (np_l == 1L) 1L else as.integer(period)
     if (p_idx < 1L || p_idx > np_l) stop("'period' out of range [1, ", np_l, "].", call. = FALSE)
-    L_mat <- load_L(
-      period_l = dl$period_l,
-      cell_l = dl$cell_l,
-      fix_l = dl$fix_l,
-      Xb_l = lp$Xb_l,
-      ns = dl$ns,
-      np = np_l,
-      link_l = link_code(dl$link_l),
-      a_l = dl$a_l,
-      l_l = if (!is.null(dl$l_l)) dl$l_l else 0,
-      u_l = if (!is.null(dl$u_l)) dl$u_l else 0
-    )
+    L_mat <- get_L(x$par, dl)
     vals <- as.numeric(L_mat[, p_idx])
     base_label <- "Detection rate"
   } else {

@@ -28,7 +28,7 @@
 #' @export
 mmpp_model <- function(form = ~1, link = "soft_plus", a = 1, L = 0, U = 0) {
   if (!link %in% c("soft_plus", "log", "logit", "logistic")) {
-    stop("'link' must be one of 'soft_plus', 'log', or 'logit'.")
+    stop("'link' must be one of 'soft_plus', 'log', 'logit', or 'logistic'.")
   }
   if (link == "soft_plus" && a < 1) {
     stop("'a' must be >= 1 for the 'soft_plus' link function.")
@@ -54,6 +54,9 @@ mmpp_control <- function(
   struc <- match.arg(struc, c("mult", "add", "logistic"))
   if (!is.numeric(clip) || length(clip) != 1L || is.na(clip) || clip < 0) {
     stop("'clip' must be a single number >= 0.")
+  }
+  if (!is.logical(norm) || length(norm) != 1L || is.na(norm)) {
+    stop("'norm' must be TRUE or FALSE.")
   }
   if (struc == "logistic") {
     norm <- FALSE
