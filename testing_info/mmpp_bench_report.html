@@ -352,166 +352,30 @@ display: none;
 </div>
 
 
-<div id="movemmpp-master-54de1bc-vs-devel-ddce653-improvements-benchmark-report" class="section level1">
+<div id="movemmpp-master-54de1bc-vs-devel-6a5b4c8-benchmark-report" class="section level1">
 <h1><code>moveMMPP</code>: <code>master</code> (<code>54de1bc</code>) vs
-<code>devel</code> (<code>ddce653</code>) — Improvements &amp; Benchmark
-Report</h1>
-<p>Generated 2026-12-06 on macOS Sequoia (arm64, R 4.5.2, Apple clang
-17.0.0 with <code>-O3 -march=native</code> and OpenMP).</p>
-<div id="overview" class="section level2">
-<h2>Overview</h2>
-<p>The <code>devel</code> branch (<code>v0.0.1.9000</code>, commit
-<code>ddce653</code>) was fast-forwarded from <code>master</code>
-(<code>v0.0.0.9034</code>, commit <code>54de1bc</code>) and upgraded
-with the C++, gradient, parallelism, memory, and S3 improvements from
-<code>dsjohnson/walk</code> (<code>devel</code>), plus MMPP-specific
-optimizations and full support for time-varying covariates in both
-movement (<span class="math inline">\(\mathbf{Q}\)</span>) and detection
-(<span class="math inline">\(\boldsymbol{\Lambda}\)</span>).</p>
-<p>All changes were verified against <code>master</code> in isolated R
-subprocesses, backed by 129 <code>testthat</code> unit tests, a vignette
-(<code>vignettes/moveMMPP-intro.Rmd</code>), and a clean
-<code>devtools::check()</code> (0 errors, 0 warnings).</p>
-<hr />
-</div>
-<div id="key-improvements-over-master" class="section level2">
-<h2>Key Improvements Over <code>master</code></h2>
-<div id="speed-likelihood-engine-srcmmpp_common.h-srcmmpp_n2ll.cpp" class="section level3">
-<h3>1. Speed &amp; Likelihood Engine (<code>src/mmpp_common.h</code>,
-<code>src/mmpp_n2ll.cpp</code>)</h3>
+<code>devel</code> (<code>6a5b4c8</code>) — Benchmark Report</h1>
+<p>Generated 2026-12-08 16:43 by
+<code>testing_info/bench_mmpp_master_vs_devel.R</code> (runtime 3.4 min;
+Darwin, arm64, R 4.5.2).</p>
+<div id="setup" class="section level2">
+<h2>Setup</h2>
 <ul>
-<li><strong>Flat CSR storage without per-step matrix assembly:</strong>
-<code>master</code> constructed sparse <span class="math inline">\(n_s
-\times n_s\)</span> matrices <code>L</code>,
-<code>lnG = (Q - L) * dt</code>, and <code>P</code> at every observation
-step and called dense <code>expQ2::sv_exp_Q()</code>. <code>devel</code>
-builds <code>Q</code> directly into a flat CSR graph once per evaluation
-(shared across periods when <code>Q</code> is time-varying) and stores
-<code>L_mat</code> flat, computing exit rates <span class="math inline">\(g_{ii} = -Q_{ii} + \lambda_i\)</span> on the fly
-with zero per-step matrix allocations.</li>
-<li><strong>Exact active-set support tracking &amp; sighting-step scalar
-accumulation:</strong> Every sighting collapses <span class="math inline">\(\phi\)</span> to a single cell <span class="math inline">\(e_c\)</span>, so propagation visits only reachable
-cells. On sighting steps, <code>devel</code> accumulates only the single
-observed cell’s entry rather than writing a full
-<code>ns</code>-vector.</li>
-<li><strong>Step-adaptive local uniformization &amp; fast Poisson
-window:</strong> Starts each step at local rate <span class="math inline">\(\alpha_{\text{step}} = 1.5 \max_{j \in
-\text{act}}(q_j + \lambda_j)\)</span> (bumping automatically on
-violation), paired with a mode-centered geometric-tail Poisson window (1
-<code>lgamma</code> + 1 <code>exp</code> per step).</li>
-<li><strong>Dense gather fast path &amp; adaptive mass
-dropping:</strong> Switches to branchless <code>Q^T</code> dense gather
-when <code>drop = 0</code> and the active set exceeds <span class="math inline">\(n_s / 2\)</span>. Default
-<code>drop = eq_prec</code> in <code>fit_mmpp()</code> trims negligible
-tail mass with relative-accuracy safeguards (<code>1e-6</code>),
-automatic Poisson tail extension, and 4-step lookback checkpointing
-across quadrature points.</li>
-<li><strong>OpenMP parallelism over independent inter-sighting
-blocks:</strong> Because each sighting resets <span class="math inline">\(\phi = e_c\)</span> with zero derivatives,
-inter-sighting intervals are mathematically independent both across and
-within individuals. Blocks run in parallel (<code>nthreads</code>) via
-an atomic counter (avoiding <code>schedule(dynamic)</code> for macOS
-<code>libomp</code> compatibility) with deterministic per-individual
-reduction.</li>
-<li><strong>NIMBLE wrapper preserved:</strong> <code>mmpp_arma()</code>
-(<code>src/mmpp_arma.cpp</code>) retains its exact signature for
-<code>src/mmpp_nimble_wrapper.cpp</code> while delegating to the new
-fast engine.</li>
+<li><strong>master:</strong> <code>54de1bc</code></li>
+<li><strong>devel:</strong> <code>6a5b4c8</code></li>
+<li><strong>Model:</strong> 4-period time-varying
+<code>lambda ~ 1 + hab1 + period</code>, static
+<code>q_r ~ 1 + hab1</code>, <code>q_m ~ hab2</code>, <code>log</code>
+links, <code>struc = &quot;mult&quot;</code>, <code>norm = TRUE</code>.</li>
+<li><strong>Timing &amp; memory:</strong> Median of 3 replicates after
+warm-up across 3 parameter vectors; each mode executed in an isolated
+fresh R subprocess (<code>gc()</code> peak R heap and
+<code>/usr/bin/time -l</code> peak OS RSS).</li>
 </ul>
 </div>
-<div id="exact-analytic-gradient-optimizer-enhancements-srcmmpp_grad.cpp-rfit_mmpp.r" class="section level3">
-<h3>2. Exact Analytic Gradient &amp; Optimizer Enhancements
-(<code>src/mmpp_grad.cpp</code>, <code>R/fit_mmpp.R</code>)</h3>
-<ul>
-<li>Single-pass forward-mode differentiation
-(<code>mmpp_n2ll_grad()</code>) computes <code>-2 log L</code> and exact
-derivatives with respect to <code>beta_l</code>, <code>beta_q_r</code>,
-and <code>beta_q_m</code> simultaneously, with template-specialized
-parameter loops and dynamic scale-invariant derivative dropping.</li>
-<li><code>fit_mmpp()</code> uses <code>gradient = TRUE</code> by default
-with evaluation caching (avoiding duplicate
-<code>fn</code>/<code>gr</code> calls), a local-cell
-<code>rate_guard</code>, and <span class="math inline">\(2p\)</span>
-central differences of the analytic gradient for the Hessian
-(<code>hess_from_grad()</code>) instead of <span class="math inline">\(O(p^2)\)</span> finite-difference
-<code>numDeriv::hessian()</code>.</li>
-</ul>
-</div>
-<div id="memory-reductions" class="section level3">
-<h3>3. Memory Reductions</h3>
-<ul>
-<li>Eliminated per-step sparse matrix allocations in C++, <span class="math inline">\(O(n^2)\)</span> <code>bind_rows()</code> loops in
-<code>R/process_data.R</code>, many-to-many joins in
-<code>R/make_design_data.R</code>, dense <span class="math inline">\(n_s
-\times n_s\)</span> transition matrices in <code>R/sim_mmpp.R</code>,
-and <code>apply(..., sd)</code> copies in
-<code>R/model_matrix.R</code>.</li>
-<li>Switched integer indices to zero-copy 32-bit
-<code>Rcpp::IntegerVector</code> (with <code>-DARMA_64BIT_WORD=1</code>
-set consistently in <code>src/Makevars</code> and
-<code>src/Makevars.win</code>).</li>
-<li>Automatically collapses period-constant <code>lambda</code>,
-<code>q_r</code>, and <code>q_m</code> design matrices to <code>1</code>
-period when formulas do not use time-varying columns.</li>
-</ul>
-</div>
-<div id="new-features-bug-fixes" class="section level3">
-<h3>4. New Features &amp; Bug Fixes</h3>
-<ul>
-<li><strong>Time-varying <code>Q</code> and <code>L</code>:</strong>
-<code>make_design_data(..., dynamic_q = TRUE | &quot;q_r&quot; | &quot;q_m&quot;, time_covs = ...)</code>
-accepts multi-layer <code>SpatRaster</code> lists or
-<code>(cell, period)</code> / <code>(period)</code> data frames and
-propagates period-varying covariates through <code>fit_mmpp()</code>,
-<code>mmpp_ll()</code>, <code>mmpp_n2ll_grad()</code>,
-<code>get_Q()</code>, <code>get_lim_ud()</code>,
-<code>predict_mmpp()</code>, and <code>sim_mmpp()</code>.</li>
-<li><strong>Model forms &amp; path reconstruction:</strong> Added
-<code>struc = &quot;logistic&quot;</code> (reversible CTMC with closed-form
-<code>lim_ud_logistic()</code>), rate <code>clip</code>, full C++
-<code>&quot;logit&quot;</code> link support, sparse OpenMP forward-backward
-<code>predict_mmpp()</code>, and <code>walk</code>-consistent S3 methods
-(<code>coef</code>, <code>vcov</code>, <code>nobs</code>,
-<code>logLik</code>, <code>AIC</code>, <code>confint</code>,
-<code>summary</code>, <code>print</code>, and <code>ggplot2</code>
-<code>plot</code> methods for <code>mmpp_fit</code>,
-<code>mmpp_pred</code>, <code>mmpp_ud</code>, and
-<code>mmpp_ddl</code>).</li>
-<li><strong>Bugs fixed from <code>master</code>:</strong>
-<ul>
-<li><code>mmpp_ll()</code> previously passed <code>link_r</code> instead
-of <code>link_l</code> to C++.</li>
-<li><code>mmpp_arma()</code> ignored <code>eq_prec</code>;
-<code>soft_plus()</code> used unqualified <code>abs()</code> instead of
-<code>std::abs()</code>; C++ <code>load_Q_*()</code> /
-<code>load_L()</code> ignored <code>&quot;logit&quot;</code>.</li>
-<li><code>fit_mmpp(..., fit = FALSE)</code> left <code>log_lik</code>
-and <code>aic</code> empty (<code>opt$objective</code> vs
-<code>opt$value</code>).</li>
-<li><code>get_betas()</code> returned variance (<code>diag(V)</code>)
-instead of SE (<code>sqrt(diag(V))</code>) and errored when
-<code>q_m</code> had no covariates.</li>
-<li><code>sim_mmpp()</code> ignored <code>start_loc</code> and failed on
-<code>get_lim_ud(Q = Q)</code>; <code>make_sim_par()</code> omitted
-<code>link_l</code>/<code>a_l</code>.</li>
-</ul></li>
-</ul>
-<hr />
-</div>
-</div>
-<div id="benchmarks-master-vs-devel" class="section level2">
-<h2>Benchmarks: <code>master</code> vs <code>devel</code></h2>
-<div id="a.-scaling-across-raster-sizes-testing_infobench_mmpp_master_vs_devel.r" class="section level3">
-<h3>A. Scaling Across Raster Sizes
-(<code>testing_info/bench_mmpp_master_vs_devel.R</code>)</h3>
-<p>4-period time-varying detection
-(<code>lambda ~ 1 + hab1 + period</code>), static movement
-(<code>q_r ~ 1 + hab1</code>, <code>q_m ~ hab2</code>), <code>log</code>
-links, <code>struc = &quot;mult&quot;</code>, <code>norm = TRUE</code>. Median of
-3 replicates after warm-up across 3 parameter vectors, each mode run in
-its own fresh R subprocess.</p>
-<p><strong>Numerical agreement (<code>master</code> vs
-<code>devel</code>):</strong></p>
+<div id="numerical-agreement-master-vs-devel" class="section level2">
+<h2>1. Numerical Agreement (<code>master</code> vs
+<code>devel</code>)</h2>
 <table>
 <colgroup>
 <col width="11%" />
@@ -526,57 +390,58 @@ its own fresh R subprocess.</p>
 <tr class="header">
 <th>Grid (cells)</th>
 <th align="right">Sightings</th>
-<th align="right">Max rel diff <code>-2 log L</code>
+<th align="right">Max rel diff <code>-2ll</code>
 (<code>drop = 0</code>)</th>
-<th align="right">Max rel diff <code>-2 log L</code>
+<th align="right">Max rel diff <code>-2ll</code>
 (<code>drop = 1e-8</code>)</th>
-<th align="right">Max rel diff <code>-2 log L</code> (<code>grad</code>,
+<th align="right">Max rel diff <code>-2ll</code> (<code>grad</code>,
 4t)</th>
-<th align="right">Max <code>\|Q_ii diff\|</code></th>
-<th align="right">Max <code>\|UD diff\|</code></th>
+<th align="right">Max <code>|Q_ii diff|</code></th>
+<th align="right">Max <code>|UD diff|</code></th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>20×20 (400)</td>
+<td>20x20 (400)</td>
 <td align="right">176</td>
 <td align="right">1.22e-11</td>
 <td align="right">1.22e-11</td>
 <td align="right">1.22e-11</td>
-<td align="right">0</td>
-<td align="right">0</td>
+<td align="right">0.00e+00</td>
+<td align="right">3.12e-17</td>
 </tr>
 <tr class="even">
-<td>50×50 (2,500)</td>
+<td>50x50 (2,500)</td>
 <td align="right">279</td>
 <td align="right">2.35e-11</td>
 <td align="right">2.35e-11</td>
 <td align="right">2.35e-11</td>
-<td align="right">0</td>
-<td align="right">0</td>
+<td align="right">0.00e+00</td>
+<td align="right">1.89e-17</td>
 </tr>
 <tr class="odd">
-<td>100×100 (10,000)</td>
+<td>100x100 (10,000)</td>
 <td align="right">381</td>
 <td align="right">9.05e-12</td>
 <td align="right">9.05e-12</td>
 <td align="right">9.05e-12</td>
-<td align="right">0</td>
-<td align="right">0</td>
+<td align="right">0.00e+00</td>
+<td align="right">2.10e-17</td>
 </tr>
 <tr class="even">
-<td>200×200 (40,000)</td>
+<td>200x200 (40,000)</td>
 <td align="right">379</td>
 <td align="right">3.98e-11</td>
 <td align="right">3.98e-11</td>
 <td align="right">3.98e-11</td>
-<td align="right">0</td>
+<td align="right">0.00e+00</td>
 <td align="right">—</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Wall-clock speed-up (data prep, single likelihood, &amp;
-6-parameter gradient):</strong></p>
+</div>
+<div id="speed-up-data-prep-likelihood-6-parameter-gradient" class="section level2">
+<h2>2. Speed-Up (Data Prep, Likelihood, &amp; 6-Parameter Gradient)</h2>
 <table>
 <colgroup>
 <col width="11%" />
@@ -590,57 +455,110 @@ its own fresh R subprocess.</p>
 <thead>
 <tr class="header">
 <th>Grid (cells)</th>
-<th align="right">Data prep (<code>master</code> →
+<th align="right">Data prep (<code>master</code> -&gt;
 <code>devel</code>)</th>
 <th align="right"><code>master</code> <code>-2ll</code></th>
 <th align="right"><code>devel</code> <code>drop = 0</code> (1t)</th>
 <th align="right"><code>devel</code> <code>drop = 1e-8</code> (1t)</th>
 <th align="right"><code>devel</code> <code>drop = 1e-8</code> (4t)</th>
-<th align="right"><code>devel</code> <code>grad</code> (4t, 6
-params)</th>
+<th align="right"><code>devel</code> <code>grad</code> (4t)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>20×20 (400)</td>
-<td align="right">0.078 → 0.046 s (1.7×)</td>
+<td>20x20 (400)</td>
+<td align="right">0.084 -&gt; 0.048 s (1.8x)</td>
 <td align="right">0.009 s</td>
-<td align="right">0.003 s (3.0×)</td>
-<td align="right">0.006 s (1.5×)</td>
-<td align="right">0.002 s (<strong>4.5×</strong>)</td>
-<td align="right">0.005 s (1.8×)</td>
+<td align="right">0.003 s (3.0x)</td>
+<td align="right">0.006 s (1.5x)</td>
+<td align="right">0.002 s (<strong>4.5x</strong>)</td>
+<td align="right">0.005 s (1.8x)</td>
 </tr>
 <tr class="even">
-<td>50×50 (2,500)</td>
-<td align="right">0.167 → 0.095 s (1.8×)</td>
-<td align="right">0.091 s</td>
-<td align="right">0.018 s (5.1×)</td>
-<td align="right">0.015 s (6.1×)</td>
-<td align="right">0.005 s (<strong>18.2×</strong>)</td>
-<td align="right">0.016 s (5.7×)</td>
+<td>50x50 (2,500)</td>
+<td align="right">0.177 -&gt; 0.099 s (1.8x)</td>
+<td align="right">0.100 s</td>
+<td align="right">0.018 s (5.6x)</td>
+<td align="right">0.016 s (6.2x)</td>
+<td align="right">0.006 s (<strong>16.7x</strong>)</td>
+<td align="right">0.021 s (4.8x)</td>
 </tr>
 <tr class="odd">
-<td>100×100 (10,000)</td>
-<td align="right">0.605 → 0.169 s (3.6×)</td>
-<td align="right">0.489 s</td>
-<td align="right">0.043 s (11.4×)</td>
-<td align="right">0.023 s (21.3×)</td>
-<td align="right">0.008 s (<strong>61.1×</strong>)</td>
-<td align="right">0.026 s (18.8×)</td>
+<td>100x100 (10,000)</td>
+<td align="right">0.635 -&gt; 0.175 s (3.6x)</td>
+<td align="right">0.520 s</td>
+<td align="right">0.044 s (11.8x)</td>
+<td align="right">0.025 s (20.8x)</td>
+<td align="right">0.009 s (<strong>57.8x</strong>)</td>
+<td align="right">0.030 s (17.3x)</td>
 </tr>
 <tr class="even">
-<td>200×200 (40,000)</td>
-<td align="right">2.568 → 0.474 s (5.4×)</td>
-<td align="right">2.277 s</td>
-<td align="right">0.056 s (40.7×)</td>
-<td align="right">0.028 s (81.3×)</td>
-<td align="right">0.012 s (<strong>189.8×</strong>)</td>
-<td align="right">0.037 s (<strong>61.5×</strong>)</td>
+<td>200x200 (40,000)</td>
+<td align="right">2.571 -&gt; 0.455 s (5.7x)</td>
+<td align="right">2.165 s</td>
+<td align="right">0.056 s (38.7x)</td>
+<td align="right">0.029 s (74.7x)</td>
+<td align="right">0.015 s (<strong>144.3x</strong>)</td>
+<td align="right">0.039 s (55.5x)</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Full <code>fit_mmpp()</code> (optimization + Hessian/vcov)
-&amp; peak memory:</strong></p>
+</div>
+<div id="peak-memory-on-likelihood-evaluation-isolated-subprocesses" class="section level2">
+<h2>3. Peak Memory on Likelihood Evaluation (Isolated Subprocesses)</h2>
+<table>
+<colgroup>
+<col width="15%" />
+<col width="21%" />
+<col width="21%" />
+<col width="21%" />
+<col width="21%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Grid (cells)</th>
+<th align="right">Peak OS RSS (<code>master</code> -&gt;
+<code>devel</code> 1t)</th>
+<th align="right">RSS Change</th>
+<th align="right">Peak OS RSS (<code>devel</code> 4t)</th>
+<th align="right">Peak R Heap (<code>master</code> -&gt;
+<code>devel</code> 1t)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>20x20 (400)</td>
+<td align="right">492.2 -&gt; 464.2 MB</td>
+<td align="right">-6%</td>
+<td align="right">458.6 MB</td>
+<td align="right">308.2 -&gt; 245.0 MB</td>
+</tr>
+<tr class="even">
+<td>50x50 (2,500)</td>
+<td align="right">675.8 -&gt; 482.2 MB</td>
+<td align="right">-29%</td>
+<td align="right">492.4 MB</td>
+<td align="right">318.2 -&gt; 260.8 MB</td>
+</tr>
+<tr class="odd">
+<td>100x100 (10,000)</td>
+<td align="right">897.6 -&gt; 522.6 MB</td>
+<td align="right">-42%</td>
+<td align="right">504.8 MB</td>
+<td align="right">340.8 -&gt; 266.6 MB</td>
+</tr>
+<tr class="even">
+<td>200x200 (40,000)</td>
+<td align="right">1208.8 -&gt; 512.4 MB</td>
+<td align="right">-58%</td>
+<td align="right">611.2 MB</td>
+<td align="right">383.2 -&gt; 322.1 MB</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="full-fit_mmpp-optimization-hessianvcov" class="section level2">
+<h2>4. Full <code>fit_mmpp()</code> (Optimization + Hessian/vcov)</h2>
 <table>
 <colgroup>
 <col width="9%" />
@@ -658,233 +576,36 @@ params)</th>
 <th align="right"><code>master</code></th>
 <th align="right"><code>devel</code> (1t)</th>
 <th align="right"><code>devel</code> (4t)</th>
-<th align="right"><code>\|logLik diff\|</code></th>
-<th align="right">Max <code>\|par diff\|</code></th>
-<th align="right">Max <code>\|SE diff\|</code></th>
-<th align="right">Peak RSS (<code>master</code> →
-<code>devel</code>)</th>
+<th align="right"><code>|logLik diff|</code></th>
+<th align="right">Max <code>|par diff|</code></th>
+<th align="right">Max <code>|SE diff|</code></th>
+<th align="right">Peak RSS (<code>master</code> -&gt; <code>devel</code>
+1t / 4t)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>20×20 (400)</td>
-<td align="right">4.26 s</td>
-<td align="right">1.35 s (3.2×)</td>
-<td align="right"><strong>0.53 s (8.0×)</strong></td>
+<td>20x20 (400)</td>
+<td align="right">4.27 s</td>
+<td align="right">1.32 s (3.2x)</td>
+<td align="right"><strong>0.63 s (6.8x)</strong></td>
 <td align="right">1.44e-08</td>
 <td align="right">1.04e-06</td>
 <td align="right">1.60e-06</td>
-<td align="right">497 → 425 MB (-14%)</td>
+<td align="right">547.1 -&gt; 449.0 / 457.1 MB</td>
 </tr>
 <tr class="even">
-<td>50×50 (2,500)</td>
-<td align="right">36.31 s</td>
-<td align="right">2.16 s (16.8×)</td>
-<td align="right"><strong>0.81 s (45.1×)</strong></td>
+<td>50x50 (2,500)</td>
+<td align="right">36.84 s</td>
+<td align="right">2.21 s (16.7x)</td>
+<td align="right"><strong>0.98 s (37.5x)</strong></td>
 <td align="right">1.19e-08</td>
 <td align="right">1.13e-06</td>
 <td align="right">8.64e-07</td>
-<td align="right">790 → 483–502 MB (<strong>-39%</strong>)</td>
-</tr>
-<tr class="odd">
-<td>100×100 (10,000)</td>
-<td align="right">—</td>
-<td align="right">—</td>
-<td align="right"><strong>1.80 s</strong> (<code>conv = 0</code>)</td>
-<td align="right">—</td>
-<td align="right">—</td>
-<td align="right">—</td>
-<td align="right">603 MB (<code>devel</code> 4t)</td>
+<td align="right">830.4 -&gt; 516.7 / 513.2 MB</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Isolated peak OS RSS &amp; R heap on likelihood
-evaluation:</strong></p>
-<table>
-<colgroup>
-<col width="20%" />
-<col width="26%" />
-<col width="26%" />
-<col width="26%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th>Grid (cells)</th>
-<th align="right">Peak OS RSS (<code>master</code> → <code>devel</code>
-1t)</th>
-<th align="right">RSS Change</th>
-<th align="right">Peak R Heap (<code>master</code> → <code>devel</code>
-1t)</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>20×20 (400)</td>
-<td align="right">475.4 → 432.6 MB</td>
-<td align="right">-9%</td>
-<td align="right">308.2 → 245.0 MB (-21%)</td>
-</tr>
-<tr class="even">
-<td>50×50 (2,500)</td>
-<td align="right">564.0 → 441.8 MB</td>
-<td align="right">-22%</td>
-<td align="right">318.2 → 260.8 MB (-18%)</td>
-</tr>
-<tr class="odd">
-<td>100×100 (10,000)</td>
-<td align="right">771.8 → 465.9 MB</td>
-<td align="right"><strong>-40%</strong></td>
-<td align="right">340.8 → 266.6 MB (-22%)</td>
-</tr>
-<tr class="even">
-<td>200×200 (40,000)</td>
-<td align="right">1029.0 → 597.0 MB (578.2 MB at 4t)</td>
-<td align="right"><strong>-42%</strong></td>
-<td align="right">383.2 → 322.1 MB (-16%)</td>
-</tr>
-</tbody>
-</table>
-<p><em>(Baseline R +
-<code>terra</code>/<code>Matrix</code>/<code>dplyr</code> startup
-accounts for ~240–380 MB of the RSS floor, so incremental package memory
-drops by ~65% at 40,000 cells.)</em></p>
-<hr />
-</div>
-<div id="b.-realistic-masked-archipelago-with-fix-0-ocean-cells" class="section level3">
-<h3>B. Realistic Masked Archipelago With <code>fix = 0</code> Ocean
-Cells</h3>
-<p>80×40 grid with 4 island interiors masked out (2,796 admissible
-cells: 280 coastal haul-out cells + 2,516 unobservable open-ocean cells
-with <code>fix = 0</code>), strong spatial <code>human_pop</code>
-heterogeneity, 8 quarterly periods over 2 years, and 40 unbalanced
-individuals (790 sightings, range 2–43 per individual):</p>
-<table style="width:100%;">
-<colgroup>
-<col width="14%" />
-<col width="19%" />
-<col width="19%" />
-<col width="19%" />
-<col width="14%" />
-<col width="14%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th>Test</th>
-<th align="right"><code>master</code></th>
-<th align="right"><code>devel</code> (1t)</th>
-<th align="right"><code>devel</code> (4t)</th>
-<th>Agreement</th>
-<th>Peak RSS (<code>master</code> → <code>devel</code>)</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><code>log</code> links, single <code>-2ll</code></td>
-<td align="right">0.404 s</td>
-<td align="right">0.196 s (2.1×)</td>
-<td align="right"><strong>0.053 s (7.6×)</strong></td>
-<td>rel diff <code>4.98e-11</code></td>
-<td>—</td>
-</tr>
-<tr class="even">
-<td><code>log</code> links, full <code>fit_mmpp()</code></td>
-<td align="right">190.07 s</td>
-<td align="right">36.80 s (5.2×)</td>
-<td align="right"><strong>9.68 s (19.6×)</strong></td>
-<td><code>\|ll\|</code> <code>1.29e-07</code>, <code>\|par\|</code>
-<code>1.75e-05</code>, <code>\|SE\|</code> <code>1.20e-05</code></td>
-<td>769.5 → 525.3–536.1 MB (<strong>-32%</strong>)</td>
-</tr>
-<tr class="odd">
-<td><code>soft_plus</code>, <code>struc = &quot;mult&quot;</code></td>
-<td align="right">0.290 s</td>
-<td align="right">—</td>
-<td align="right"><strong>0.017 s (17.1×)</strong></td>
-<td>rel diff <code>1.20e-10</code></td>
-<td>560.1 → 451.1 MB (<strong>-19%</strong>)</td>
-</tr>
-<tr class="even">
-<td><code>soft_plus</code>, <code>struc = &quot;add&quot;</code></td>
-<td align="right">0.830 s</td>
-<td align="right">—</td>
-<td align="right"><strong>0.559 s (1.5×)</strong></td>
-<td>rel diff <code>1.45e-10</code></td>
-<td>560.1 → 451.1 MB (<strong>-19%</strong>)</td>
-</tr>
-</tbody>
-</table>
-<hr />
-</div>
-<div id="c.-multi-year-time-varying-q-l-devel-new-capability-testing_infobench_mmpp_time_varying.r" class="section level3">
-<h3>C. Multi-Year Time-Varying <code>Q</code> &amp; <code>L</code>
-(<code>devel</code> New Capability,
-<code>testing_info/bench_mmpp_time_varying.R</code>)</h3>
-<p>3-year, 12-period (quarterly) sightings dataset, 30 individuals
-(~1,100 sightings, ~1,405 rows), time-varying <code>effort</code> in
-<code>lambda</code>, and time-varying <code>sst</code> in both
-<code>q_r</code> and <code>q_m</code> (8 parameters):</p>
-<table>
-<colgroup>
-<col width="13%" />
-<col width="17%" />
-<col width="17%" />
-<col width="17%" />
-<col width="17%" />
-<col width="17%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th>Grid (cells)</th>
-<th align="right"><code>make_design_data</code>
-(<code>data_list</code>)</th>
-<th align="right"><code>mmpp_ll</code> (1t → 4t)</th>
-<th align="right"><code>mmpp_n2ll_grad</code> (1t → 4t)</th>
-<th align="right">Full <code>fit_mmpp</code> (4t): static-Q /
-TV-<code>q_r</code> / full TV-<code>Q+L</code></th>
-<th align="right"><code>predict_mmpp</code> (4t, ~2,370 rows)</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>50×50 (2,500)</td>
-<td align="right">0.16 s (14.7 MB)</td>
-<td align="right">0.191 → 0.053 s (3.6×)</td>
-<td align="right">0.833 → 0.228 s (3.7×)</td>
-<td align="right">9.91 s / 13.80 s / <strong>19.11 s</strong></td>
-<td align="right">0.213 s (2.09% nz)</td>
-</tr>
-<tr class="even">
-<td>100×100 (10,000)</td>
-<td align="right">0.32 s (59.1 MB)</td>
-<td align="right">0.282 → 0.081 s (3.5×)</td>
-<td align="right">1.209 → 0.329 s (3.7×)</td>
-<td align="right">14.89 s / 22.59 s / <strong>26.43 s</strong></td>
-<td align="right">0.631 s (0.53% nz)</td>
-</tr>
-</tbody>
-</table>
-<ul>
-<li>On both grids, AIC selected the true full TV-<code>Q+L</code> model
-and all 8 parameters were recovered within <code>|z| &lt;= 1.05</code>
-of truth (<code>conv = 0</code>).</li>
-<li>Full end-to-end simulation &amp; plotting script:
-<code>testing_info/demo_mmpp_archipelago.R</code>.</li>
-</ul>
-<hr />
-</div>
-</div>
-<div id="compatibility-notes-before-merging-to-master" class="section level2">
-<h2>Compatibility Notes Before Merging to <code>master</code></h2>
-<ol style="list-style-type: decimal">
-<li>Models with <code>link_l != link_r</code> now use
-<code>link_l</code> properly instead of <code>master</code>’s
-<code>link_r</code> typo.</li>
-<li><code>fit$results$*$se_beta</code> now reports true standard errors
-(<code>sqrt(diag(V))</code>) rather than variances
-(<code>diag(V)</code>).</li>
-<li><code>ggplot2</code> was added to <code>Imports</code> (matching
-<code>walk</code>) for the S3 <code>plot()</code> methods.</li>
-</ol>
 </div>
 </div>
 

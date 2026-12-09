@@ -27,7 +27,7 @@ to \code{1L}.}
 
 \item{clip}{Logical. Apply model \code{clip} (if any)? Defaults to \code{TRUE}.}
 
-\item{method}{Eigen/nullspace method: \code{"lu"}, \code{"arpack"}, or \code{"closed"}
+\item{method}{Eigen/nullspace method: \code{"lu"} (sparse solve of the deflated balance equations), \code{"arpack"}, or \code{"closed"}
 (default for reversible \code{struc = "logistic"} models).}
 
 \item{...}{Extra arguments passed to \code{\link[rARPACK]{eigs}}.}

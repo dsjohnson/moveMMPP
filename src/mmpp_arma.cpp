@@ -71,9 +71,17 @@ Rcpp::List mmpp_arma(const arma::vec& id, const arma::vec& period,
                        ? np
                        : 1;
 
+  // fit_mmpp() collapses period-constant lambda designs to a single period
+  // (period_l all 0, np_l = 1) even when np > 1. Infer np_l from period_l so
+  // that data_list objects from fit_mmpp() can be passed straight through.
+  int np_l = 1;
+  for (arma::uword i = 0; i < nl; ++i) {
+    if (period_l_i[i] != 0) { np_l = np; break; }
+  }
+
   Rcpp::List res = mmpp_n2ll_arma(
       id_i, period_i, dt, cell_i, ns, np,
-      Xb_l, fix_l, period_l_i, cell_l_i, np,
+      Xb_l, fix_l, period_l_i, cell_l_i, np_l,
       from_to, Xb_q_r, Xb_q_m, np_q,
       eq_prec,
       link_l, a_l, 0.0, 0.0,

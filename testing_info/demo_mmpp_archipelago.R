@@ -27,7 +27,7 @@ suppressPackageStartupMessages({
 })
 
 nthreads <- as.integer(Sys.getenv("MMPP_THREADS", "4"))
-out_pdf <- Sys.getenv("DEMO_PDF", file.path(tempdir(), "mmpp_archipelago_demo.pdf"))
+out_pdf <- Sys.getenv("DEMO_PDF", file.path("testing_info", "mmpp_archipelago_demo.pdf"))
 
 cat("======================================================================\n")
 cat(sprintf("moveMMPP %s — Archipelago Simulation & Workflow Demo (nthreads = %d)\n",
