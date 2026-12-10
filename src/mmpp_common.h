@@ -11,144 +11,27 @@
 #include <cstdint>
 #include <vector>
 
-// Safe user-interrupt check inside OpenMP regions: only thread 0 polls R inside
-// R_ToplevelExec so R never longjmps out of C++ / OpenMP code.
+#include <ctmcCore.h>
+
+// The pieces shared with walk (Poisson truncation windows, inverse links, the interrupt / max_unif
+// run control and the accuracy constants) live in the header-only package ctmcCore
+// (LinkingTo: ctmcCore), so both packages compile exactly the same code.
+//   Link codes: 1 soft_plus, 2 log (trunc_exp), 3 logit L + (U - L) logistic, 4 logistic.
 namespace mmpp {
 
-inline void chk_int_fn(void*) { R_CheckUserInterrupt(); }
-inline bool user_interrupt() { return R_ToplevelExec(chk_int_fn, NULL) == FALSE; }
-
-struct Ctl {
-  volatile int* abort;
-  bool main;
-  // Cap on the uniformization series length (alpha * dt = expected number of jumps in a step).
-  // The cost of a step is linear in it, so absurd parameter values (e.g. poor starting values)
-  // could otherwise make one evaluation run for hours. max_at <= 0 disables the cap.
-  double max_at = 0.0;
-  volatile int* over = nullptr;
-  double* over_at = nullptr;
-  inline bool stop() {
-    if (main && !*abort && user_interrupt()) *abort = 1;
-    return *abort != 0;
-  }
-  // Returns true (and aborts all threads) if alpha exceeds the cap.
-  inline bool cap(double alpha) {
-    if (max_at > 0.0 && over != nullptr && alpha > max_at) {
-      if (!*over) *over_at = alpha;
-      *over = 1;
-      *abort = 1;
-      return true;
-    }
-    return false;
-  }
-};
-
-// Relative-accuracy thresholds shared by likelihood, gradient, and prediction so all
-// three describe the exact same numerical approximation.
-const double kTruncRelTol = 1e-6;
-const double kTruncMinLogTol = -690.0; // ~ log(1e-300)
-const double kDropRelTol = 1e-6;
-const int kLookback = 4;
-const double kCarryRelTol = 1e-4;
-
-// Poisson truncation window [m_lower, m] for rate alpha at tolerance tol.
-// Starts at mode = floor(alpha) and expands outward with exact geometric tail
-// bounds on both sides (per-tail tolerance tw = max(0.25 * tol, 1e-15)):
-//   right tail sum_{n>m} p_n <= p_{m+1} / (1 - alpha / (m + 2))
-//   left tail  sum_{n<L} p_n <= p_{L-1} / (1 - (L - 1) / alpha)
-// Needs only 1 lgamma + 1 exp call regardless of alpha.
-inline void poisson_window(double alpha, double tol, int& m_lower, int& m) {
-  if (!(alpha > 0.0)) {
-    m_lower = 0;
-    m = 0;
-    return;
-  }
-  const double tw = std::max(0.25 * tol, 1e-15);
-  const int mode = (int)std::floor(alpha);
-  const double la = std::log(alpha);
-  const double p_mode = std::exp(mode * la - alpha - std::lgamma(mode + 1.0));
-
-  // Right tail: m >= mode
-  m = mode;
-  double p_cur = p_mode;
-  while (m < 10000000) {
-    const double p_next = p_cur * (alpha / (double)(m + 1));
-    const double r = alpha / (double)(m + 2);
-    if (p_next <= tw * (1.0 - r)) break;
-    p_cur = p_next;
-    ++m;
-  }
-
-  // Left tail: m_lower <= mode
-  m_lower = 0;
-  if (mode > 0) {
-    p_cur = p_mode;
-    for (int L = mode; L > 0; --L) {
-      const double p_prev = p_cur * ((double)L / alpha);
-      const double r = (double)(L - 1) / alpha;
-      if (r < 1.0 && p_prev <= tw * (1.0 - r)) {
-        m_lower = L;
-        break;
-      }
-      p_cur = p_prev;
-    }
-  }
-}
-
-// Upper truncation point for an arbitrary log tail tolerance (e.g. log(1e-250)).
-inline int poisson_m_upper(double alpha, double log_tol) {
-  if (!(alpha > 0.0)) return 0;
-  const double la = std::log(alpha);
-  int m = (int)std::floor(alpha);
-  for (;; ++m) {
-    const double lp = (m + 1) * la - alpha - std::lgamma(m + 2.0);
-    const double lb = lp - std::log1p(-alpha / (double)(m + 2));
-    if (lb < log_tol || m > 10000000) return m;
-  }
-}
-
-// Numerically stable link value and derivative:
-//   link = 1: soft_plus(x, a) = max(0, x) + log1p(exp(-|a*x|)) / a
-//   link = 2: log -> trunc_exp(x)
-//   link = 3: logit -> L + (U - L) * logistic(x)
-//   link = 4: logistic -> 1 / (1 + exp(-x))
-inline void link_val(int link, double x, double a, double L, double U, double& f) {
-  if (link == 1) {
-    f = std::max(0.0, x) + std::log1p(std::exp(-std::abs(a * x))) / a;
-  } else if (link == 2) {
-    f = arma::trunc_exp(x);
-  } else if (link == 3) {
-    const double s = (x >= 0.0) ? 1.0 / (1.0 + std::exp(-x))
-                                : std::exp(x) / (1.0 + std::exp(x));
-    f = L + (U - L) * s;
-  } else {
-    f = (x >= 0.0) ? 1.0 / (1.0 + std::exp(-x))
-                   : std::exp(x) / (1.0 + std::exp(x));
-  }
-}
-
-inline void link_val_deriv(int link, double x, double a, double L, double U,
-                           double& f, double& df) {
-  if (link == 1) {
-    const double ax = a * x;
-    f = std::max(0.0, x) + std::log1p(std::exp(-std::abs(ax))) / a;
-    df = (ax >= 0.0) ? 1.0 / (1.0 + std::exp(-ax))
-                     : std::exp(ax) / (1.0 + std::exp(ax));
-  } else if (link == 2) {
-    f = arma::trunc_exp(x);
-    df = f;
-  } else if (link == 3) {
-    const double s = (x >= 0.0) ? 1.0 / (1.0 + std::exp(-x))
-                                : std::exp(x) / (1.0 + std::exp(x));
-    f = L + (U - L) * s;
-    df = (U - L) * s * (1.0 - s);
-  } else {
-    const double s = (x >= 0.0) ? 1.0 / (1.0 + std::exp(-x))
-                                : std::exp(x) / (1.0 + std::exp(x));
-    f = s;
-    df = s * (1.0 - s);
-  }
-}
+using ctmc::chk_int_fn;
+using ctmc::user_interrupt;
+using ctmc::Ctl;
+using ctmc::kTruncRelTol;
+using ctmc::kTruncMinLogTol;
+using ctmc::kDropRelTol;
+using ctmc::kLookback;
+using ctmc::kCarryRelTol;
+using ctmc::poisson_window;
+using ctmc::poisson_m_upper;
+using ctmc::poisson_weight_next;
+using ctmc::link_val;
+using ctmc::link_val_deriv;
 
 // Flat CSR storage of off-diagonal Q across np_q periods (shared spatial graph),
 // plus diagonal exit rates qdiag[pq * ns + i] = -Q_{ii}^{(pq)} >= 0.

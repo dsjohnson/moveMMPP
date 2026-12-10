@@ -13,6 +13,7 @@ Roxygen: list(markdown = TRUE)
 Depends: 
     R (>= 4.1.0), Matrix
 Imports: 
+    ctmcCore,
     dplyr,
     ggplot2,
     lubridate,
@@ -28,6 +29,7 @@ Suggests:
     knitr, rmarkdown, testthat (>= 3.0.0)
 VignetteBuilder: knitr
 LinkingTo: 
+    ctmcCore,
     Rcpp (>= 1.1.0),
     RcppArmadillo (>= 15.0.2)
 NeedsCompilation: yes

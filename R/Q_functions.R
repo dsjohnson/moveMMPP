@@ -83,15 +83,7 @@ get_lim_ud <- function(
   if (method != "lu") stop("'method' must be 'lu' or 'closed'.")
 
   Q_mat <- if (!is.null(Q)) Q else get_Q(fit, period = period, clip = clip)
-  tQ <- methods::as(Matrix::t(Q_mat), "CsparseMatrix")
-  k <- which.max(abs(Matrix::diag(tQ)))
-  ud <- numeric(nrow(tQ))
-  ud[-k] <- as.numeric(Matrix::solve(tQ[-k, -k, drop = FALSE], -as.numeric(tQ[-k, k])))
-  ud[k] <- 1
-
-  ud <- ud / sum(ud)
-  ud <- pmax(0, ud)
-  ud <- ud / sum(ud)
+  ud <- ctmcCore::stat_dist_deflate(Q_mat)
 
   if (is.null(fit)) return(ud)
   lim_ud_finish(ud, fit, hpd)
@@ -99,22 +91,5 @@ get_lim_ud <- function(
 
 #' @noRd
 lim_ud_finish <- function(ud, fit, hpd) {
-  ud <- cbind(fit$data_list$cell_map, ud = ud)
-  if (!is.null(hpd)) {
-    hpd <- round(hpd * 100, 0)
-    ud <- ud[order(ud$ud, decreasing = TRUE), ]
-    val <- cumsum(ud$ud)
-    hpd_df <- NULL
-    for (i in seq_along(hpd)) {
-      col_i <- ud$ud
-      col_i[val > hpd[i] / 100] <- NA
-      hpd_df <- cbind(hpd_df, col_i)
-    }
-    colnames(hpd_df) <- paste0("hpd_", hpd)
-    ud <- cbind(ud, hpd_df)
-    ud <- ud[order(ud$cellx), ]
-  }
-  rownames(ud) <- NULL
-  class(ud) <- c("mmpp_ud", "data.frame")
-  ud
+  ctmcCore::ud_table(ud, fit$data_list$cell_map, hpd, class = "mmpp_ud")
 }

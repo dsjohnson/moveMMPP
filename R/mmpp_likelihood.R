@@ -25,18 +25,11 @@ engine_args <- function(data_list, lp) {
   )
 }
 
+# Cap on alpha * dt (uniformization series length) passed to the C++ engines: unif_cap() is
+# imported from ctmcCore (data_list objects made before max_unif existed get the default 1e6).
+#' @importFrom ctmcCore unif_cap
 #' @noRd
-# Cap on alpha * dt (uniformization series length) passed to the C++ engines; data_list objects
-# made before max_unif existed get the default.
-unif_cap <- function(data_list) {
-  mu <- data_list$max_unif
-  if (is.null(mu)) 1e6 else as.numeric(mu)
-}
-
-#' @noRd
-is_unif_cap_error <- function(e) {
-  inherits(e, "error") && grepl("^mmpp_unif_cap", conditionMessage(e))
-}
+is_unif_cap_error <- function(e) ctmcCore::is_unif_cap_error(e, "mmpp")
 
 #' @noRd
 extract_linpreds <- function(par, data_list) {
@@ -118,27 +111,11 @@ mmpp_n2ll_grad <- function(par, data_list, by_id = FALSE, debug = 0, ...) {
   out
 }
 
+# residency rate lambda = g_r(eta) and its derivative (ctmcCore::link_eval(), the R twin of
+# ctmc::link_val_deriv() used by the C++ engines)
 #' @noRd
 link_r_eval <- function(eta, data_list) {
-  switch(
-    data_list$link_r,
-    soft_plus = {
-      a <- data_list$a_r
-      list(
-        f = pmax(0, eta) + log1p(exp(-abs(a * eta))) / a,
-        df = stats::plogis(a * eta)
-      )
-    },
-    log = {
-      f <- exp(pmin(eta, log(.Machine$double.xmax)))
-      list(f = f, df = f)
-    },
-    logit = {
-      s <- stats::plogis(eta)
-      d <- data_list$u_r - data_list$l_r
-      list(f = data_list$l_r + d * s, df = d * s * (1 - s))
-    }
-  )
+  ctmcCore::link_eval(eta, data_list$link_r, a = data_list$a_r, L = data_list$l_r, U = data_list$u_r)
 }
 
 #' @noRd
@@ -179,21 +156,14 @@ lim_ud_logistic <- function(par, data_list, period = 1L, clip = TRUE) {
   b <- if (!is.null(pm$beta_q_m)) par[pm$beta_q_m] else numeric(0L)
   pot <- if (length(b)) as.vector(Xc_p %*% b) else rep(0, ns)
   lr <- link_r_eval(as.vector(X_r %*% par[pm$beta_q_r]), dl)
-  lam <- lr$f
 
   clip_v <- if (clip) dl$clip else 0
-  if (clip_v > 0 && dl$link_r != "logit") {
+  if (dl$link_r == "logit") clip_v <- 0 # as build_QMultiFlat(): no clip with the logit q_r link
+  d <- NULL
+  if (clip_v > 0) {
     m_rows <- if (nrow(dl$X_q_m) == E) seq_len(E) else (p_idx - 1L) * E + seq_len(E)
     d <- if (length(b)) as.vector(dl$X_q_m[m_rows, , drop = FALSE] %*% b) else rep(0, E)
-    sg <- stats::plogis(d)
-    from <- dl$from_to[1L, ] + 1L
-    S <- as.numeric(tapply(sg, factor(from, levels = seq_len(ns)), sum))
-    S[is.na(S)] <- 0
-    clipped <- lam * S > clip_v
-    lam[clipped] <- clip_v / S[clipped]
   }
-  lu <- pot - log(lam)
-  u <- exp(lu - max(lu))
-  u <- u / sum(u)
-  list(ud = u, log_potential = pot, lambda = lam)
+  cf <- ctmcCore::ud_logistic(pot, lr$f, from = dl$from_to[1L, ] + 1L, d = d, clip = clip_v)
+  list(ud = cf$ud, log_potential = pot, lambda = cf$lambda)
 }

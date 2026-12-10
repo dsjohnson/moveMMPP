@@ -352,17 +352,17 @@ display: none;
 </div>
 
 
-<div id="movemmpp-master-54de1bc-vs-devel-f4e4bb4-benchmark-report" class="section level1">
+<div id="movemmpp-master-54de1bc-vs-ctmccore-8bfc6dd-benchmark-report" class="section level1">
 <h1><code>moveMMPP</code>: <code>master</code> (<code>54de1bc</code>) vs
-<code>devel</code> (<code>f4e4bb4</code>) — Benchmark Report</h1>
-<p>Generated 2026-12-09 19:02 by
-<code>testing_info/bench_mmpp_master_vs_devel.R</code> (runtime 3.4 min;
-Darwin, arm64, R 4.5.2).</p>
+<code>ctmcCore</code> (<code>8bfc6dd</code>) — Benchmark Report</h1>
+<p>Generated 2026-12-10 09:21 by
+<code>testing_info/bench_mmpp_master_vs_ctmcCore.R</code> (runtime 3.2
+min; Darwin, arm64, R 4.5.2).</p>
 <div id="setup" class="section level2">
 <h2>Setup</h2>
 <ul>
 <li><strong>master:</strong> <code>54de1bc</code></li>
-<li><strong>devel:</strong> <code>f4e4bb4</code></li>
+<li><strong>ctmcCore:</strong> <code>8bfc6dd</code></li>
 <li><strong>Model:</strong> 4-period time-varying
 <code>lambda ~ 1 + hab1 + period</code>, static
 <code>q_r ~ 1 + hab1</code>, <code>q_m ~ hab2</code>, <code>log</code>
@@ -373,9 +373,9 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <code>/usr/bin/time -l</code> peak OS RSS).</li>
 </ul>
 </div>
-<div id="numerical-agreement-master-vs-devel" class="section level2">
+<div id="numerical-agreement-master-vs-ctmccore" class="section level2">
 <h2>1. Numerical Agreement (<code>master</code> vs
-<code>devel</code>)</h2>
+<code>ctmcCore</code>)</h2>
 <table>
 <colgroup>
 <col width="11%" />
@@ -456,50 +456,52 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <tr class="header">
 <th>Grid (cells)</th>
 <th align="right">Data prep (<code>master</code> -&gt;
-<code>devel</code>)</th>
+<code>ctmcCore</code>)</th>
 <th align="right"><code>master</code> <code>-2ll</code></th>
-<th align="right"><code>devel</code> <code>drop = 0</code> (1t)</th>
-<th align="right"><code>devel</code> <code>drop = 1e-8</code> (1t)</th>
-<th align="right"><code>devel</code> <code>drop = 1e-8</code> (4t)</th>
-<th align="right"><code>devel</code> <code>grad</code> (4t)</th>
+<th align="right"><code>ctmcCore</code> <code>drop = 0</code> (1t)</th>
+<th align="right"><code>ctmcCore</code> <code>drop = 1e-8</code>
+(1t)</th>
+<th align="right"><code>ctmcCore</code> <code>drop = 1e-8</code>
+(4t)</th>
+<th align="right"><code>ctmcCore</code> <code>grad</code> (4t)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td>20x20 (400)</td>
-<td align="right">0.091 -&gt; 0.277 s (0.3x)</td>
-<td align="right">0.010 s</td>
-<td align="right">0.003 s (3.3x)</td>
-<td align="right">0.006 s (1.7x)</td>
-<td align="right">0.002 s (<strong>5.0x</strong>)</td>
-<td align="right">0.006 s (1.7x)</td>
+<td align="right">0.096 -&gt; 0.267 s (0.4x)</td>
+<td align="right">0.009 s</td>
+<td align="right">0.003 s (3.0x)</td>
+<td align="right">0.006 s (1.5x)</td>
+<td align="right">0.002 s (<strong>4.5x</strong>)</td>
+<td align="right">0.005 s (1.8x)</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
-<td align="right">0.178 -&gt; 0.318 s (0.6x)</td>
-<td align="right">0.094 s</td>
-<td align="right">0.018 s (5.2x)</td>
-<td align="right">0.016 s (5.9x)</td>
-<td align="right">0.005 s (<strong>18.8x</strong>)</td>
-<td align="right">0.016 s (5.9x)</td>
+<td align="right">0.169 -&gt; 0.310 s (0.5x)</td>
+<td align="right">0.091 s</td>
+<td align="right">0.019 s (4.8x)</td>
+<td align="right">0.015 s (6.1x)</td>
+<td align="right">0.005 s (<strong>18.2x</strong>)</td>
+<td align="right">0.016 s (5.7x)</td>
 </tr>
 <tr class="odd">
 <td>100x100 (10,000)</td>
-<td align="right">0.657 -&gt; 0.379 s (1.7x)</td>
-<td align="right">0.527 s</td>
-<td align="right">0.044 s (12.0x)</td>
-<td align="right">0.022 s (24.0x)</td>
-<td align="right">0.007 s (<strong>75.3x</strong>)</td>
-<td align="right">0.026 s (20.3x)</td>
+<td align="right">0.597 -&gt; 0.371 s (1.6x)</td>
+<td align="right">0.472 s</td>
+<td align="right">0.043 s (11.0x)</td>
+<td align="right">0.022 s (21.5x)</td>
+<td align="right">0.008 s (<strong>59.0x</strong>)</td>
+<td align="right">0.026 s (18.2x)</td>
 </tr>
 <tr class="even">
 <td>200x200 (40,000)</td>
-<td align="right">2.682 -&gt; 0.837 s (3.2x)</td>
-<td align="right">2.237 s</td>
-<td align="right">0.055 s (40.7x)</td>
-<td align="right">0.032 s (69.9x)</td>
-<td align="right">0.014 s (<strong>159.8x</strong>)</td>
-<td align="right">0.040 s (55.9x)</td>
+<td align="right">2.557 -&gt; 0.794 s (3.2x)</td>
+<td align="right">2.282 s</td>
+<td align="right">0.055 s (41.5x)</td>
+<td align="right">0.029 s (78.7x)</td>
+<td align="right">0.013 s (<strong>175.5x</strong>)</td>
+<td align="right">0.038 s (60.1x)</td>
 </tr>
 </tbody>
 </table>
@@ -518,40 +520,40 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <tr class="header">
 <th>Grid (cells)</th>
 <th align="right">Peak OS RSS (<code>master</code> -&gt;
-<code>devel</code> 1t)</th>
+<code>ctmcCore</code> 1t)</th>
 <th align="right">RSS Change</th>
-<th align="right">Peak OS RSS (<code>devel</code> 4t)</th>
+<th align="right">Peak OS RSS (<code>ctmcCore</code> 4t)</th>
 <th align="right">Peak R Heap (<code>master</code> -&gt;
-<code>devel</code> 1t)</th>
+<code>ctmcCore</code> 1t)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td>20x20 (400)</td>
-<td align="right">474.8 -&gt; 437.1 MB</td>
-<td align="right">-8%</td>
-<td align="right">431.3 MB</td>
-<td align="right">308.2 -&gt; 313.2 MB</td>
+<td align="right">471.4 -&gt; 448.0 MB</td>
+<td align="right">-5%</td>
+<td align="right">426.8 MB</td>
+<td align="right">308.2 -&gt; 313.3 MB</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
-<td align="right">584.0 -&gt; 445.4 MB</td>
-<td align="right">-24%</td>
-<td align="right">432.5 MB</td>
+<td align="right">591.8 -&gt; 432.6 MB</td>
+<td align="right">-27%</td>
+<td align="right">436.0 MB</td>
 <td align="right">318.2 -&gt; 319.4 MB</td>
 </tr>
 <tr class="odd">
 <td>100x100 (10,000)</td>
-<td align="right">800.5 -&gt; 475.7 MB</td>
-<td align="right">-41%</td>
-<td align="right">463.9 MB</td>
-<td align="right">340.8 -&gt; 331.8 MB</td>
+<td align="right">847.1 -&gt; 458.8 MB</td>
+<td align="right">-46%</td>
+<td align="right">494.9 MB</td>
+<td align="right">340.8 -&gt; 331.9 MB</td>
 </tr>
 <tr class="even">
 <td>200x200 (40,000)</td>
-<td align="right">1153.5 -&gt; 651.1 MB</td>
-<td align="right">-44%</td>
-<td align="right">672.7 MB</td>
+<td align="right">1216.0 -&gt; 599.6 MB</td>
+<td align="right">-51%</td>
+<td align="right">627.9 MB</td>
 <td align="right">383.2 -&gt; 395.9 MB</td>
 </tr>
 </tbody>
@@ -574,35 +576,35 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <tr class="header">
 <th>Grid (cells)</th>
 <th align="right"><code>master</code></th>
-<th align="right"><code>devel</code> (1t)</th>
-<th align="right"><code>devel</code> (4t)</th>
+<th align="right"><code>ctmcCore</code> (1t)</th>
+<th align="right"><code>ctmcCore</code> (4t)</th>
 <th align="right"><code>|logLik diff|</code></th>
 <th align="right">Max <code>|par diff|</code></th>
 <th align="right">Max <code>|SE diff|</code></th>
-<th align="right">Peak RSS (<code>master</code> -&gt; <code>devel</code>
-1t / 4t)</th>
+<th align="right">Peak RSS (<code>master</code> -&gt;
+<code>ctmcCore</code> 1t / 4t)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td>20x20 (400)</td>
-<td align="right">4.38 s</td>
-<td align="right">1.31 s (3.3x)</td>
-<td align="right"><strong>0.56 s (7.8x)</strong></td>
+<td align="right">4.34 s</td>
+<td align="right">1.28 s (3.4x)</td>
+<td align="right"><strong>0.53 s (8.3x)</strong></td>
 <td align="right">1.44e-08</td>
 <td align="right">1.04e-06</td>
 <td align="right">1.60e-06</td>
-<td align="right">546.0 -&gt; 444.2 / 433.8 MB</td>
+<td align="right">552.5 -&gt; 442.1 / 438.3 MB</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
-<td align="right">37.82 s</td>
-<td align="right">2.21 s (17.1x)</td>
-<td align="right"><strong>0.81 s (46.6x)</strong></td>
+<td align="right">35.63 s</td>
+<td align="right">2.11 s (16.9x)</td>
+<td align="right"><strong>0.79 s (45.2x)</strong></td>
 <td align="right">1.19e-08</td>
 <td align="right">1.13e-06</td>
 <td align="right">8.64e-07</td>
-<td align="right">828.3 -&gt; 519.8 / 504.8 MB</td>
+<td align="right">816.6 -&gt; 501.0 / 480.8 MB</td>
 </tr>
 </tbody>
 </table>

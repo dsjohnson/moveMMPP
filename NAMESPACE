@@ -42,6 +42,11 @@ importFrom(Matrix,
   solve,
   t
 )
+importFrom(ctmcCore,
+  hess_from_grad,
+  is_col_const,
+  unif_cap
+)
 importFrom(graphics,plot)
 importFrom(methods,as)
 importFrom(sf,

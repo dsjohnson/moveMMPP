@@ -436,18 +436,9 @@ is_period_constant <- function(mat, vec = NULL, block_size, np) {
   TRUE
 }
 
-#' @noRd
-hess_from_grad <- function(gfun, x, eps = 1e-4) {
-  n <- length(x)
-  H <- matrix(0, n, n)
-  for (k in seq_len(n)) {
-    h <- eps * max(abs(x[k]), 1)
-    e <- numeric(n)
-    e[k] <- h
-    H[, k] <- (gfun(x + e) - gfun(x - e)) / (2 * h)
-  }
-  (H + t(H)) / 2
-}
+# hess_from_grad(): central differences of the exact gradient, from ctmcCore
+#' @importFrom ctmcCore hess_from_grad
+NULL
 
 #' @noRd
 make_mmpp_rate_guard <- function(data_list, factor = 10) {
