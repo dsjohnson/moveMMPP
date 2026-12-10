@@ -18,6 +18,7 @@ fit_mmpp(
   drop = eq_prec,
   gradient = TRUE,
   rate_guard = 10,
+  max_unif = 1e+06,
   debug = 0,
   ...
 )
@@ -57,6 +58,15 @@ Defaults to \code{TRUE}.}
 \item{rate_guard}{Positive safety multiplier rejecting optimizer trial steps whose
 uniformization rate exceeds \code{rate_guard} times the maximum rate accepted so far.
 Defaults to \code{10}; set to \code{Inf} or \code{FALSE} to disable.}
+
+\item{max_unif}{Cap on the expected number of uniformized jumps in one time step (largest
+exit rate x \code{dt}), i.e. on the length of the uniformization series. The cost of one
+likelihood evaluation grows linearly with this number, so parameter values implying movement
+far faster than the data support (e.g. poor starting values) could otherwise make a single
+evaluation run for hours. Optimizer trial points exceeding the cap are rejected (value
+\code{Inf}), and starting values exceeding it stop with an error. Direct calls to
+\code{\link{mmpp_ll}}, \code{\link{mmpp_n2ll_grad}} and \code{\link{predict_mmpp}} use
+\code{data_list$max_unif}. Defaults to \code{1e6}; \code{0} removes the cap.}
 
 \item{debug}{Integer from 1-4 opening \code{browser()} for developers.}
 

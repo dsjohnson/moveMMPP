@@ -21,6 +21,14 @@
 #' @param rate_guard Positive safety multiplier rejecting optimizer trial steps whose
 #'   uniformization rate exceeds \code{rate_guard} times the maximum rate accepted so far.
 #'   Defaults to \code{10}; set to \code{Inf} or \code{FALSE} to disable.
+#' @param max_unif Cap on the expected number of uniformized jumps in one time step (largest
+#'   exit rate x \code{dt}), i.e. on the length of the uniformization series. The cost of one
+#'   likelihood evaluation grows linearly with this number, so parameter values implying movement
+#'   far faster than the data support (e.g. poor starting values) could otherwise make a single
+#'   evaluation run for hours. Optimizer trial points exceeding the cap are rejected (value
+#'   \code{Inf}), and starting values exceeding it stop with an error. Direct calls to
+#'   \code{\link{mmpp_ll}}, \code{\link{mmpp_n2ll_grad}} and \code{\link{predict_mmpp}} use
+#'   \code{data_list$max_unif}. Defaults to \code{1e6}; \code{0} removes the cap.
 #' @param debug Integer from 1-4 opening \code{browser()} for developers.
 #' @param ... Additional arguments passed to \code{\link[optimx]{optimr}}.
 #' @references Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization
@@ -43,6 +51,7 @@ fit_mmpp <- function(
   drop = eq_prec,
   gradient = TRUE,
   rate_guard = 10,
+  max_unif = 1e6,
   debug = 0,
   ...
 ) {
@@ -224,6 +233,7 @@ fit_mmpp <- function(
     ud_closed = ud_closed,
     par_map = par_map,
     eq_prec = eq_prec,
+    max_unif = as.numeric(max_unif),
     link_l = link_l,
     link_r = link_r,
     link_m = link_m,
@@ -251,6 +261,7 @@ fit_mmpp <- function(
 
   # Cache value + gradient at the last evaluated point so optimisers don't duplicate work
   cache <- new.env(parent = emptyenv())
+  cache$n_cap <- 0L # evaluations rejected by max_unif
   guard_hit <- if (is.numeric(rate_guard) && is.finite(rate_guard) && rate_guard > 0) {
     make_mmpp_rate_guard(data_list, rate_guard)
   } else {
@@ -267,7 +278,17 @@ fit_mmpp <- function(
       cache$g <- rep(NA_real_, length(par))
       return(cache$g)
     }
-    v <- mmpp_n2ll_grad(par, data_list)
+    v <- tryCatch(mmpp_n2ll_grad(par, data_list), error = function(e) e)
+    if (inherits(v, "error")) {
+      if (!is_unif_cap_error(v)) stop(v)
+      cache$par <- par
+      cache$f <- Inf
+      cache$g <- rep(NA_real_, length(par))
+      cache$cap_hit <- TRUE
+      cache$n_cap <- cache$n_cap + 1L
+      return(cache$g)
+    }
+    cache$cap_hit <- FALSE
     g <- attr(v, "gradient")
     if (!is.null(pen_fun)) g <- g - 2 * numDeriv::grad(pen_fun, par)
     cache$par <- par
@@ -284,10 +305,31 @@ fit_mmpp <- function(
       return(cache$f)
     }
     if (guard_hit(par)) return(Inf)
-    as.numeric(mmpp_ll(par, data_list)) - 2 * pen(par)
+    v <- tryCatch(mmpp_ll(par, data_list), error = function(e) e)
+    if (inherits(v, "error")) {
+      if (!is_unif_cap_error(v)) stop(v)
+      cache$cap_hit <- TRUE
+      cache$n_cap <- cache$n_cap + 1L
+      return(Inf)
+    }
+    cache$cap_hit <- FALSE
+    as.numeric(v) - 2 * pen(par)
   }
 
   if (debug == 2) browser()
+
+  # A start exceeding max_unif would only be rejected (Inf); say why instead of letting the
+  # optimizer fail obscurely. (With the analytic gradient the result is cached and reused.)
+  if (fit && max_unif > 0) {
+    obj_fun(par_start, data_list)
+    if (isTRUE(cache$cap_hit)) {
+      stop("The starting values imply more than max_unif = ", format(max_unif),
+           " uniformization terms in a time step (exit rate x dt), i.e. far faster movement ",
+           "than the data support. Use smaller starting values for the rate parameters ",
+           "(lambda and q_r intercepts and/or movement coefficients), or raise max_unif.",
+           call. = FALSE)
+    }
+  }
 
   if (fit) {
     message("Optimizing likelihood...")
@@ -299,6 +341,17 @@ fit_mmpp <- function(
                      data_list = data_list, ...)
     }
 
+    # If the optimizer kept running into max_unif and stopped close to it, the estimate is
+    # limited by the cap rather than by the data.
+    if (cache$n_cap > 0 && max_unif > 0) {
+      a_hat <- mmpp_unif_rate(opt$par, data_list) * max(data_list$dt)
+      if (is.finite(a_hat) && a_hat > 0.5 * max_unif) {
+        warning("The optimization was limited by max_unif = ", format(max_unif), " (",
+                cache$n_cap, " trial points rejected; the estimate implies ",
+                format(a_hat, digits = 3), " uniformization terms per step). ",
+                "Raise max_unif if this movement rate is plausible.", call. = FALSE)
+      }
+    }
     if (opt$convergence != 0) {
       message("There was a problem with optimization... See output 'optimx' object.")
     }

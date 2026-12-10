@@ -365,6 +365,7 @@ double propagate_t(
   } else {
     poisson_window(alpha, tol, m_lower, m);
   }
+  if (ctl.cap(alpha)) { m_lower = 0; m = 0; }  // over max_unif: abandon (result discarded)
   const double la = std::log(alpha);
   const bool check_viol = (alpha_step < alpha_0_p);
   double pn = 0.0;
@@ -770,7 +771,8 @@ Rcpp::List mmpp_n2ll_grad_arma(
     int link_r = 1, double a_r = 1.0, double l_r = 0.0, double u_r = 0.0,
     int link_m = 1, double a_m = 1.0,
     int struc = 1, bool norm = true, double clip = 0.0,
-    int nthreads = 1, double drop = 0.0)
+    int nthreads = 1, double drop = 0.0,
+    double max_unif = 0.0)
 {
   const arma::uword N = dt.n_elem;
   if ((arma::uword)id.size() != N || (arma::uword)period.size() != N || (arma::uword)cell.size() != N)
@@ -848,6 +850,8 @@ Rcpp::List mmpp_n2ll_grad_arma(
   for (int t = 0; t < nt; ++t) wss.emplace_back((arma::uword)ns, S);
   int failed = 0;
   volatile int abort = 0;
+  volatile int over = 0;
+  double over_at = 0.0;
   long long next_blk = 0;
   const long long B_ll = (long long)B;
 
@@ -859,7 +863,7 @@ Rcpp::List mmpp_n2ll_grad_arma(
 #ifdef _OPENMP
     tid = omp_get_thread_num();
 #endif
-    Ctl ctl{&abort, tid == 0};
+    Ctl ctl{&abort, tid == 0, max_unif, &over, &over_at};
     for (;;) {
       long long bl;
 #ifdef _OPENMP
@@ -887,6 +891,11 @@ Rcpp::List mmpp_n2ll_grad_arma(
     }
   }
 
+  if (over)
+    Rcpp::stop("mmpp_unif_cap: a time step needs about %.3g uniformization terms "
+               "(exit rate x dt), more than max_unif = %.3g. The parameter values imply far "
+               "faster movement than the data support; use smaller rate parameters or raise max_unif.",
+               over_at, max_unif);
   if (abort) throw Rcpp::internal::InterruptedException();
   if (failed) Rcpp::stop("mmpp_n2ll_grad_arma: out of memory (or other C++ error) in a worker thread.");
 

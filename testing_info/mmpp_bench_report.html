@@ -352,17 +352,17 @@ display: none;
 </div>
 
 
-<div id="movemmpp-master-54de1bc-vs-devel-73af8e0-benchmark-report" class="section level1">
+<div id="movemmpp-master-54de1bc-vs-devel-f4e4bb4-benchmark-report" class="section level1">
 <h1><code>moveMMPP</code>: <code>master</code> (<code>54de1bc</code>) vs
-<code>devel</code> (<code>73af8e0</code>) — Benchmark Report</h1>
-<p>Generated 2026-12-08 17:48 by
+<code>devel</code> (<code>f4e4bb4</code>) — Benchmark Report</h1>
+<p>Generated 2026-12-09 19:02 by
 <code>testing_info/bench_mmpp_master_vs_devel.R</code> (runtime 3.4 min;
 Darwin, arm64, R 4.5.2).</p>
 <div id="setup" class="section level2">
 <h2>Setup</h2>
 <ul>
 <li><strong>master:</strong> <code>54de1bc</code></li>
-<li><strong>devel:</strong> <code>73af8e0</code></li>
+<li><strong>devel:</strong> <code>f4e4bb4</code></li>
 <li><strong>Model:</strong> 4-period time-varying
 <code>lambda ~ 1 + hab1 + period</code>, static
 <code>q_r ~ 1 + hab1</code>, <code>q_m ~ hab2</code>, <code>log</code>
@@ -467,39 +467,39 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <tbody>
 <tr class="odd">
 <td>20x20 (400)</td>
-<td align="right">0.087 -&gt; 0.286 s (0.3x)</td>
-<td align="right">0.009 s</td>
-<td align="right">0.004 s (2.2x)</td>
-<td align="right">0.006 s (1.5x)</td>
-<td align="right">0.002 s (<strong>4.5x</strong>)</td>
-<td align="right">0.006 s (1.5x)</td>
+<td align="right">0.091 -&gt; 0.277 s (0.3x)</td>
+<td align="right">0.010 s</td>
+<td align="right">0.003 s (3.3x)</td>
+<td align="right">0.006 s (1.7x)</td>
+<td align="right">0.002 s (<strong>5.0x</strong>)</td>
+<td align="right">0.006 s (1.7x)</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
-<td align="right">0.199 -&gt; 0.332 s (0.6x)</td>
-<td align="right">0.098 s</td>
-<td align="right">0.020 s (4.9x)</td>
-<td align="right">0.017 s (5.8x)</td>
-<td align="right">0.005 s (<strong>19.6x</strong>)</td>
-<td align="right">0.019 s (5.2x)</td>
+<td align="right">0.178 -&gt; 0.318 s (0.6x)</td>
+<td align="right">0.094 s</td>
+<td align="right">0.018 s (5.2x)</td>
+<td align="right">0.016 s (5.9x)</td>
+<td align="right">0.005 s (<strong>18.8x</strong>)</td>
+<td align="right">0.016 s (5.9x)</td>
 </tr>
 <tr class="odd">
 <td>100x100 (10,000)</td>
-<td align="right">0.615 -&gt; 0.386 s (1.6x)</td>
-<td align="right">0.532 s</td>
-<td align="right">0.046 s (11.6x)</td>
-<td align="right">0.023 s (23.1x)</td>
-<td align="right">0.009 s (<strong>59.1x</strong>)</td>
-<td align="right">0.031 s (17.2x)</td>
+<td align="right">0.657 -&gt; 0.379 s (1.7x)</td>
+<td align="right">0.527 s</td>
+<td align="right">0.044 s (12.0x)</td>
+<td align="right">0.022 s (24.0x)</td>
+<td align="right">0.007 s (<strong>75.3x</strong>)</td>
+<td align="right">0.026 s (20.3x)</td>
 </tr>
 <tr class="even">
 <td>200x200 (40,000)</td>
-<td align="right">2.574 -&gt; 0.808 s (3.2x)</td>
-<td align="right">2.413 s</td>
-<td align="right">0.059 s (40.9x)</td>
-<td align="right">0.030 s (80.4x)</td>
-<td align="right">0.013 s (<strong>185.6x</strong>)</td>
-<td align="right">0.039 s (61.9x)</td>
+<td align="right">2.682 -&gt; 0.837 s (3.2x)</td>
+<td align="right">2.237 s</td>
+<td align="right">0.055 s (40.7x)</td>
+<td align="right">0.032 s (69.9x)</td>
+<td align="right">0.014 s (<strong>159.8x</strong>)</td>
+<td align="right">0.040 s (55.9x)</td>
 </tr>
 </tbody>
 </table>
@@ -528,30 +528,30 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <tbody>
 <tr class="odd">
 <td>20x20 (400)</td>
-<td align="right">477.9 -&gt; 441.2 MB</td>
+<td align="right">474.8 -&gt; 437.1 MB</td>
 <td align="right">-8%</td>
-<td align="right">436.1 MB</td>
+<td align="right">431.3 MB</td>
 <td align="right">308.2 -&gt; 313.2 MB</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
-<td align="right">632.3 -&gt; 447.1 MB</td>
-<td align="right">-29%</td>
-<td align="right">453.5 MB</td>
-<td align="right">318.2 -&gt; 319.3 MB</td>
+<td align="right">584.0 -&gt; 445.4 MB</td>
+<td align="right">-24%</td>
+<td align="right">432.5 MB</td>
+<td align="right">318.2 -&gt; 319.4 MB</td>
 </tr>
 <tr class="odd">
 <td>100x100 (10,000)</td>
-<td align="right">776.6 -&gt; 495.4 MB</td>
-<td align="right">-36%</td>
-<td align="right">504.0 MB</td>
+<td align="right">800.5 -&gt; 475.7 MB</td>
+<td align="right">-41%</td>
+<td align="right">463.9 MB</td>
 <td align="right">340.8 -&gt; 331.8 MB</td>
 </tr>
 <tr class="even">
 <td>200x200 (40,000)</td>
-<td align="right">1153.1 -&gt; 568.3 MB</td>
-<td align="right">-51%</td>
-<td align="right">648.7 MB</td>
+<td align="right">1153.5 -&gt; 651.1 MB</td>
+<td align="right">-44%</td>
+<td align="right">672.7 MB</td>
 <td align="right">383.2 -&gt; 395.9 MB</td>
 </tr>
 </tbody>
@@ -586,23 +586,23 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <tbody>
 <tr class="odd">
 <td>20x20 (400)</td>
-<td align="right">4.50 s</td>
-<td align="right">1.44 s (3.1x)</td>
-<td align="right"><strong>0.61 s (7.4x)</strong></td>
+<td align="right">4.38 s</td>
+<td align="right">1.31 s (3.3x)</td>
+<td align="right"><strong>0.56 s (7.8x)</strong></td>
 <td align="right">1.44e-08</td>
 <td align="right">1.04e-06</td>
 <td align="right">1.60e-06</td>
-<td align="right">537.2 -&gt; 437.6 / 445.3 MB</td>
+<td align="right">546.0 -&gt; 444.2 / 433.8 MB</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
-<td align="right">38.54 s</td>
-<td align="right">2.35 s (16.4x)</td>
-<td align="right"><strong>0.95 s (40.6x)</strong></td>
+<td align="right">37.82 s</td>
+<td align="right">2.21 s (17.1x)</td>
+<td align="right"><strong>0.81 s (46.6x)</strong></td>
 <td align="right">1.19e-08</td>
 <td align="right">1.13e-06</td>
 <td align="right">8.64e-07</td>
-<td align="right">841.0 -&gt; 513.9 / 499.8 MB</td>
+<td align="right">828.3 -&gt; 519.8 / 504.8 MB</td>
 </tr>
 </tbody>
 </table>
