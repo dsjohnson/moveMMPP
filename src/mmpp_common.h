@@ -21,9 +21,25 @@ inline bool user_interrupt() { return R_ToplevelExec(chk_int_fn, NULL) == FALSE;
 struct Ctl {
   volatile int* abort;
   bool main;
+  // Cap on the uniformization series length (alpha * dt = expected number of jumps in a step).
+  // The cost of a step is linear in it, so absurd parameter values (e.g. poor starting values)
+  // could otherwise make one evaluation run for hours. max_at <= 0 disables the cap.
+  double max_at = 0.0;
+  volatile int* over = nullptr;
+  double* over_at = nullptr;
   inline bool stop() {
     if (main && !*abort && user_interrupt()) *abort = 1;
     return *abort != 0;
+  }
+  // Returns true (and aborts all threads) if alpha exceeds the cap.
+  inline bool cap(double alpha) {
+    if (max_at > 0.0 && over != nullptr && alpha > max_at) {
+      if (!*over) *over_at = alpha;
+      *over = 1;
+      *abort = 1;
+      return true;
+    }
+    return false;
   }
 };
 

@@ -15,9 +15,13 @@ Rcpp::List mmpp_n2ll_arma(
     int link_r, double a_r, double l_r, double u_r,
     int link_m, double a_m,
     int struc, bool norm, double clip,
-    int nthreads, double drop);
+    int nthreads, double drop, double max_unif);
 
 namespace {
+// Same default as fit_mmpp(max_unif = 1e6). Exceeding it raises an error, caught below, so the
+// log-likelihood is -Inf and an MCMC proposal with an absurd movement rate is simply rejected
+// instead of stalling the sampler.
+const double kNimbleMaxUnif = 1e6;
 inline int as_int(double x) { return R_finite(x) ? (int)std::llround(x) : NA_INTEGER; }
 }
 
@@ -74,7 +78,7 @@ extern "C" double c_mmpp_loglik(
         link_r, a_r, l_r, u_r,
         link_m, a_m,
         struc, norm_int != 0, clip,
-        nthreads < 1 ? 1 : nthreads, drop);
+        nthreads < 1 ? 1 : nthreads, drop, kNimbleMaxUnif);
     const double ll = -0.5 * arma::accu(Rcpp::as<arma::vec>(res["n2ll"]));
     return log_p ? ll : std::exp(ll);
   } catch (...) {

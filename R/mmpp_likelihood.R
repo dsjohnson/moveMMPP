@@ -20,8 +20,22 @@ engine_args <- function(data_list, lp) {
     link_l = link_code(dl$link_l), a_l = dl$a_l, l_l = dl$l_l, u_l = dl$u_l,
     link_r = link_code(dl$link_r), a_r = dl$a_r, l_r = dl$l_r, u_r = dl$u_r,
     link_m = link_code(dl$link_m), a_m = dl$a_m,
-    struc = struc_code(dl$struc), norm = dl$norm, clip = dl$clip
+    struc = struc_code(dl$struc), norm = dl$norm, clip = dl$clip,
+    max_unif = unif_cap(dl)
   )
+}
+
+#' @noRd
+# Cap on alpha * dt (uniformization series length) passed to the C++ engines; data_list objects
+# made before max_unif existed get the default.
+unif_cap <- function(data_list) {
+  mu <- data_list$max_unif
+  if (is.null(mu)) 1e6 else as.numeric(mu)
+}
+
+#' @noRd
+is_unif_cap_error <- function(e) {
+  inherits(e, "error") && grepl("^mmpp_unif_cap", conditionMessage(e))
 }
 
 #' @noRd

@@ -55,8 +55,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // mmpp_n2ll_grad_arma
-Rcpp::List mmpp_n2ll_grad_arma(const Rcpp::IntegerVector& id, const Rcpp::IntegerVector& period, const arma::vec& dt, const Rcpp::IntegerVector& cell, int ns, int np, const arma::vec& Xb_l, const arma::mat& X_l, const arma::vec& fix_l, const Rcpp::IntegerVector& period_l, const Rcpp::IntegerVector& cell_l, int np_l, const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, const arma::mat& X_q_r, const arma::mat& X_q_m, int np_q, double eq_prec, int link_l, double a_l, double l_l, double u_l, int link_r, double a_r, double l_r, double u_r, int link_m, double a_m, int struc, bool norm, double clip, int nthreads, double drop);
-RcppExport SEXP _moveMMPP_mmpp_n2ll_grad_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, SEXP cellSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP Xb_lSEXP, SEXP X_lSEXP, SEXP fix_lSEXP, SEXP period_lSEXP, SEXP cell_lSEXP, SEXP np_lSEXP, SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP X_q_rSEXP, SEXP X_q_mSEXP, SEXP np_qSEXP, SEXP eq_precSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP, SEXP link_rSEXP, SEXP a_rSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP link_mSEXP, SEXP a_mSEXP, SEXP strucSEXP, SEXP normSEXP, SEXP clipSEXP, SEXP nthreadsSEXP, SEXP dropSEXP) {
+Rcpp::List mmpp_n2ll_grad_arma(const Rcpp::IntegerVector& id, const Rcpp::IntegerVector& period, const arma::vec& dt, const Rcpp::IntegerVector& cell, int ns, int np, const arma::vec& Xb_l, const arma::mat& X_l, const arma::vec& fix_l, const Rcpp::IntegerVector& period_l, const Rcpp::IntegerVector& cell_l, int np_l, const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, const arma::mat& X_q_r, const arma::mat& X_q_m, int np_q, double eq_prec, int link_l, double a_l, double l_l, double u_l, int link_r, double a_r, double l_r, double u_r, int link_m, double a_m, int struc, bool norm, double clip, int nthreads, double drop, double max_unif);
+RcppExport SEXP _moveMMPP_mmpp_n2ll_grad_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, SEXP cellSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP Xb_lSEXP, SEXP X_lSEXP, SEXP fix_lSEXP, SEXP period_lSEXP, SEXP cell_lSEXP, SEXP np_lSEXP, SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP X_q_rSEXP, SEXP X_q_mSEXP, SEXP np_qSEXP, SEXP eq_precSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP, SEXP link_rSEXP, SEXP a_rSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP link_mSEXP, SEXP a_mSEXP, SEXP strucSEXP, SEXP normSEXP, SEXP clipSEXP, SEXP nthreadsSEXP, SEXP dropSEXP, SEXP max_unifSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -94,13 +94,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type clip(clipSEXP);
     Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
     Rcpp::traits::input_parameter< double >::type drop(dropSEXP);
-    rcpp_result_gen = Rcpp::wrap(mmpp_n2ll_grad_arma(id, period, dt, cell, ns, np, Xb_l, X_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, X_q_r, X_q_m, np_q, eq_prec, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, drop));
+    Rcpp::traits::input_parameter< double >::type max_unif(max_unifSEXP);
+    rcpp_result_gen = Rcpp::wrap(mmpp_n2ll_grad_arma(id, period, dt, cell, ns, np, Xb_l, X_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, X_q_r, X_q_m, np_q, eq_prec, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, drop, max_unif));
     return rcpp_result_gen;
 END_RCPP
 }
 // mmpp_n2ll_arma
-Rcpp::List mmpp_n2ll_arma(const Rcpp::IntegerVector& id, const Rcpp::IntegerVector& period, const arma::vec& dt, const Rcpp::IntegerVector& cell, int ns, int np, const arma::vec& Xb_l, const arma::vec& fix_l, const Rcpp::IntegerVector& period_l, const Rcpp::IntegerVector& cell_l, int np_l, const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, int np_q, double eq_prec, int link_l, double a_l, double l_l, double u_l, int link_r, double a_r, double l_r, double u_r, int link_m, double a_m, int struc, bool norm, double clip, int nthreads, double drop);
-RcppExport SEXP _moveMMPP_mmpp_n2ll_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, SEXP cellSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP Xb_lSEXP, SEXP fix_lSEXP, SEXP period_lSEXP, SEXP cell_lSEXP, SEXP np_lSEXP, SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP np_qSEXP, SEXP eq_precSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP, SEXP link_rSEXP, SEXP a_rSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP link_mSEXP, SEXP a_mSEXP, SEXP strucSEXP, SEXP normSEXP, SEXP clipSEXP, SEXP nthreadsSEXP, SEXP dropSEXP) {
+Rcpp::List mmpp_n2ll_arma(const Rcpp::IntegerVector& id, const Rcpp::IntegerVector& period, const arma::vec& dt, const Rcpp::IntegerVector& cell, int ns, int np, const arma::vec& Xb_l, const arma::vec& fix_l, const Rcpp::IntegerVector& period_l, const Rcpp::IntegerVector& cell_l, int np_l, const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, int np_q, double eq_prec, int link_l, double a_l, double l_l, double u_l, int link_r, double a_r, double l_r, double u_r, int link_m, double a_m, int struc, bool norm, double clip, int nthreads, double drop, double max_unif);
+RcppExport SEXP _moveMMPP_mmpp_n2ll_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, SEXP cellSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP Xb_lSEXP, SEXP fix_lSEXP, SEXP period_lSEXP, SEXP cell_lSEXP, SEXP np_lSEXP, SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP np_qSEXP, SEXP eq_precSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP, SEXP link_rSEXP, SEXP a_rSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP link_mSEXP, SEXP a_mSEXP, SEXP strucSEXP, SEXP normSEXP, SEXP clipSEXP, SEXP nthreadsSEXP, SEXP dropSEXP, SEXP max_unifSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -135,13 +136,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type clip(clipSEXP);
     Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
     Rcpp::traits::input_parameter< double >::type drop(dropSEXP);
-    rcpp_result_gen = Rcpp::wrap(mmpp_n2ll_arma(id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, drop));
+    Rcpp::traits::input_parameter< double >::type max_unif(max_unifSEXP);
+    rcpp_result_gen = Rcpp::wrap(mmpp_n2ll_arma(id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, drop, max_unif));
     return rcpp_result_gen;
 END_RCPP
 }
 // mmpp_predict_joint_arma
-Rcpp::List mmpp_predict_joint_arma(const Rcpp::IntegerVector& id, const Rcpp::IntegerVector& period, const arma::vec& dt, const Rcpp::IntegerVector& cell, int ns, int np, const arma::vec& Xb_l, const arma::vec& fix_l, const Rcpp::IntegerVector& period_l, const Rcpp::IntegerVector& cell_l, int np_l, const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, int np_q, double eq_prec, double trunc_tol, int link_l, double a_l, double l_l, double u_l, int link_r, double a_r, double l_r, double u_r, int link_m, double a_m, int struc, bool norm, double clip, int nthreads, double drop);
-RcppExport SEXP _moveMMPP_mmpp_predict_joint_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, SEXP cellSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP Xb_lSEXP, SEXP fix_lSEXP, SEXP period_lSEXP, SEXP cell_lSEXP, SEXP np_lSEXP, SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP np_qSEXP, SEXP eq_precSEXP, SEXP trunc_tolSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP, SEXP link_rSEXP, SEXP a_rSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP link_mSEXP, SEXP a_mSEXP, SEXP strucSEXP, SEXP normSEXP, SEXP clipSEXP, SEXP nthreadsSEXP, SEXP dropSEXP) {
+Rcpp::List mmpp_predict_joint_arma(const Rcpp::IntegerVector& id, const Rcpp::IntegerVector& period, const arma::vec& dt, const Rcpp::IntegerVector& cell, int ns, int np, const arma::vec& Xb_l, const arma::vec& fix_l, const Rcpp::IntegerVector& period_l, const Rcpp::IntegerVector& cell_l, int np_l, const arma::umat& from_to, const arma::vec& Xb_q_r, const arma::vec& Xb_q_m, int np_q, double eq_prec, double trunc_tol, int link_l, double a_l, double l_l, double u_l, int link_r, double a_r, double l_r, double u_r, int link_m, double a_m, int struc, bool norm, double clip, int nthreads, double drop, double max_unif);
+RcppExport SEXP _moveMMPP_mmpp_predict_joint_arma(SEXP idSEXP, SEXP periodSEXP, SEXP dtSEXP, SEXP cellSEXP, SEXP nsSEXP, SEXP npSEXP, SEXP Xb_lSEXP, SEXP fix_lSEXP, SEXP period_lSEXP, SEXP cell_lSEXP, SEXP np_lSEXP, SEXP from_toSEXP, SEXP Xb_q_rSEXP, SEXP Xb_q_mSEXP, SEXP np_qSEXP, SEXP eq_precSEXP, SEXP trunc_tolSEXP, SEXP link_lSEXP, SEXP a_lSEXP, SEXP l_lSEXP, SEXP u_lSEXP, SEXP link_rSEXP, SEXP a_rSEXP, SEXP l_rSEXP, SEXP u_rSEXP, SEXP link_mSEXP, SEXP a_mSEXP, SEXP strucSEXP, SEXP normSEXP, SEXP clipSEXP, SEXP nthreadsSEXP, SEXP dropSEXP, SEXP max_unifSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -177,7 +179,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type clip(clipSEXP);
     Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
     Rcpp::traits::input_parameter< double >::type drop(dropSEXP);
-    rcpp_result_gen = Rcpp::wrap(mmpp_predict_joint_arma(id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec, trunc_tol, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, drop));
+    Rcpp::traits::input_parameter< double >::type max_unif(max_unifSEXP);
+    rcpp_result_gen = Rcpp::wrap(mmpp_predict_joint_arma(id, period, dt, cell, ns, np, Xb_l, fix_l, period_l, cell_l, np_l, from_to, Xb_q_r, Xb_q_m, np_q, eq_prec, trunc_tol, link_l, a_l, l_l, u_l, link_r, a_r, l_r, u_r, link_m, a_m, struc, norm, clip, nthreads, drop, max_unif));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -185,9 +188,9 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_moveMMPP_build_Q_sparse", (DL_FUNC) &_moveMMPP_build_Q_sparse, 13},
     {"_moveMMPP_build_L_mat", (DL_FUNC) &_moveMMPP_build_L_mat, 10},
-    {"_moveMMPP_mmpp_n2ll_grad_arma", (DL_FUNC) &_moveMMPP_mmpp_n2ll_grad_arma, 34},
-    {"_moveMMPP_mmpp_n2ll_arma", (DL_FUNC) &_moveMMPP_mmpp_n2ll_arma, 31},
-    {"_moveMMPP_mmpp_predict_joint_arma", (DL_FUNC) &_moveMMPP_mmpp_predict_joint_arma, 32},
+    {"_moveMMPP_mmpp_n2ll_grad_arma", (DL_FUNC) &_moveMMPP_mmpp_n2ll_grad_arma, 35},
+    {"_moveMMPP_mmpp_n2ll_arma", (DL_FUNC) &_moveMMPP_mmpp_n2ll_arma, 32},
+    {"_moveMMPP_mmpp_predict_joint_arma", (DL_FUNC) &_moveMMPP_mmpp_predict_joint_arma, 33},
     {NULL, NULL, 0}
 };
 

@@ -35,7 +35,8 @@ mmpp_n2ll_arma(
   norm = TRUE,
   clip = 0,
   nthreads = 1L,
-  drop = 0
+  drop = 0,
+  max_unif = 0
 )
 }
 \description{
