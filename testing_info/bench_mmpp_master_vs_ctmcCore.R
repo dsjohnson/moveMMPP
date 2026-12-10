@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 ###############################################################################
-## Benchmark: moveMMPP 'master' (baseline) vs optimized 'devel'
+## Benchmark: moveMMPP 'master' (baseline) vs optimized 'ctmcCore'
 ##
 ## Installs both versions into isolated libraries under BENCH_WORK (default:
 ## tempdir()/mmpp_bench) and runs each mode in its own fresh R subprocess
@@ -9,7 +9,7 @@
 ##
 ## Checks:
 ##   - -2 log L agreement across 3 parameter vectors (rel tol 1e-8):
-##       master vs devel (drop = 0, drop = 1e-8, 1 & 4 threads, grad)
+##       master vs ctmcCore (drop = 0, drop = 1e-8, 1 & 4 threads, grad)
 ##   - get_Q() and get_lim_ud() exact agreement (abs tol 1e-10)
 ##   - Full fit_mmpp() MLE agreement (-2ll, par, sqrt(diag(vcov)))
 ##   - Speed-up & memory reduction across 400, 2,500, 10,000, 40,000 cells
@@ -40,8 +40,8 @@ run_cmd <- function(cmd, args, wd = NULL, env = character()) {
 }
 
 master_sha <- run_cmd("git", c("rev-parse", "--short", "master"), wd = repo_root)[1]
-devel_sha <- run_cmd("git", c("rev-parse", "--short", "HEAD"), wd = repo_root)[1]
-cat(sprintf("== Building moveMMPP master (%s) and devel (%s)\n", master_sha, devel_sha))
+ctmcCore_sha <- run_cmd("git", c("rev-parse", "--short", "HEAD"), wd = repo_root)[1]
+cat(sprintf("== Building moveMMPP master (%s) and ctmcCore (%s)\n", master_sha, ctmcCore_sha))
 
 # 1. Install master via detached git worktree
 src_master <- file.path(work_dir, "src_master")
@@ -54,10 +54,10 @@ run_cmd("git", c("worktree", "add", "--force", "--detach", src_master, "master")
 unlink(list.files(file.path(src_master, "src"), "\\.(o|so|dll)$", full.names = TRUE))
 
 lib_master <- file.path(work_dir, "lib_master")
-lib_devel <- file.path(work_dir, "lib_devel")
-unlink(c(lib_master, lib_devel), recursive = TRUE)
+lib_ctmcCore <- file.path(work_dir, "lib_ctmcCore")
+unlink(c(lib_master, lib_ctmcCore), recursive = TRUE)
 dir.create(lib_master, recursive = TRUE)
-dir.create(lib_devel, recursive = TRUE)
+dir.create(lib_ctmcCore, recursive = TRUE)
 
 install_pkg <- function(src, lib) {
   run_cmd(
@@ -69,15 +69,15 @@ install_pkg <- function(src, lib) {
 
 install_pkg(src_master, lib_master)
 
-src_devel <- file.path(work_dir, "src_devel")
-unlink(src_devel, recursive = TRUE)
-dir.create(src_devel, recursive = TRUE)
+src_ctmcCore <- file.path(work_dir, "src_ctmcCore")
+unlink(src_ctmcCore, recursive = TRUE)
+dir.create(src_ctmcCore, recursive = TRUE)
 items <- setdiff(list.files(repo_root, all.files = FALSE), c("testing_info", "moveMMPP.Rproj"))
 for (it in items) {
-  file.copy(file.path(repo_root, it), src_devel, recursive = TRUE)
+  file.copy(file.path(repo_root, it), src_ctmcCore, recursive = TRUE)
 }
-unlink(list.files(file.path(src_devel, "src"), "\\.(o|so|dll)$", full.names = TRUE))
-install_pkg(src_devel, lib_devel)
+unlink(list.files(file.path(src_ctmcCore, "src"), "\\.(o|so|dll)$", full.names = TRUE))
+install_pkg(src_ctmcCore, lib_ctmcCore)
 cat("Installed both versions cleanly.\n\n")
 
 # Run an R snippet in a clean child process, recording wall time, R heap peak, and OS peak RSS
@@ -161,7 +161,7 @@ simulate_case <- function(nx, n_ind, max_time, min_obs, seed) {
     rownames(obs) <- NULL
     OUT <- list(obs = obs, h1 = h1, h2 = h2, nx = nx)
   '
-  run_isolated(lib_devel, body, list(nx = nx, n_ind = n_ind, max_time = max_time, min_obs = min_obs, seed = seed))
+  run_isolated(lib_ctmcCore, body, list(nx = nx, n_ind = n_ind, max_time = max_time, min_obs = min_obs, seed = seed))
 }
 
 pars_eval <- list(
@@ -221,8 +221,8 @@ for (cs in cases) {
     OUT <- list(t_prep = t_prep, vals = vals, times = times, Q_diag = Q_diag, ud = ud_val)
   '), in_case)
 
-  # Devel isolated runs (separate process per mode for true isolated peak RSS!)
-  mk_devel_body <- function(drop_val, nth, do_grad = FALSE, check_qud = FALSE) {
+  # ctmcCore isolated runs (separate process per mode for true isolated peak RSS!)
+  mk_ctmcCore_body <- function(drop_val, nth, do_grad = FALSE, check_qud = FALSE) {
     paste0(prep_snippet, sprintf('
       dl$drop <- %g; dl$nthreads <- %dL
       eval_fn <- if (%s) function(p) as.numeric(mmpp_n2ll_grad(p, dl)) else function(p) mmpp_ll(p, dl)
@@ -244,10 +244,10 @@ for (cs in cases) {
     ', drop_val, nth, if (do_grad) "TRUE" else "FALSE", if (check_qud) "TRUE" else "FALSE"))
   }
 
-  r_d0_1 <- run_isolated(lib_devel, mk_devel_body(0,    1L, FALSE, TRUE),  in_case)
-  r_de_1 <- run_isolated(lib_devel, mk_devel_body(1e-8, 1L, FALSE, FALSE), in_case)
-  r_de_4 <- run_isolated(lib_devel, mk_devel_body(1e-8, 4L, FALSE, FALSE), in_case)
-  r_g_4  <- run_isolated(lib_devel, mk_devel_body(1e-8, 4L, TRUE,  FALSE), in_case)
+  r_d0_1 <- run_isolated(lib_ctmcCore, mk_ctmcCore_body(0,    1L, FALSE, TRUE),  in_case)
+  r_de_1 <- run_isolated(lib_ctmcCore, mk_ctmcCore_body(1e-8, 1L, FALSE, FALSE), in_case)
+  r_de_4 <- run_isolated(lib_ctmcCore, mk_ctmcCore_body(1e-8, 4L, FALSE, FALSE), in_case)
+  r_g_4  <- run_isolated(lib_ctmcCore, mk_ctmcCore_body(1e-8, 4L, TRUE,  FALSE), in_case)
 
   rel_d0 <- max(abs(r_d0_1$vals - r_m$vals) / pmax(abs(r_m$vals), 1))
   rel_de <- max(abs(r_de_4$vals - r_m$vals) / pmax(abs(r_m$vals), 1))
@@ -257,35 +257,35 @@ for (cs in cases) {
 
   lik_rows[[length(lik_rows) + 1L]] <- data.frame(
     grid = cs$name, cells = cs$nx^2, sightings = n_obs,
-    prep_master_s = r_m$t_prep, prep_devel_s = r_de_1$t_prep,
+    prep_master_s = r_m$t_prep, prep_ctmcCore_s = r_de_1$t_prep,
     prep_speedup = r_m$t_prep / r_de_1$t_prep,
     master_s = median(r_m$times),
-    devel_d0_1t_s = median(r_d0_1$times),
-    devel_drop_1t_s = median(r_de_1$times),
-    devel_drop_4t_s = median(r_de_4$times),
-    devel_grad_4t_s = median(r_g_4$times),
+    ctmcCore_d0_1t_s = median(r_d0_1$times),
+    ctmcCore_drop_1t_s = median(r_de_1$times),
+    ctmcCore_drop_4t_s = median(r_de_4$times),
+    ctmcCore_grad_4t_s = median(r_g_4$times),
     speedup_1t = median(r_m$times) / median(r_de_1$times),
     speedup_4t = median(r_m$times) / median(r_de_4$times),
     speedup_grad_4t = median(r_m$times) / median(r_g_4$times),
     rel_diff_d0 = rel_d0, rel_diff_drop = rel_de, rel_diff_grad = rel_g,
     q_max_diff = q_diff, ud_max_diff = ud_diff,
     master_rss_mb = r_m$rss_peak_mb,
-    devel_1t_rss_mb = r_de_1$rss_peak_mb,
-    devel_4t_rss_mb = r_de_4$rss_peak_mb,
+    ctmcCore_1t_rss_mb = r_de_1$rss_peak_mb,
+    ctmcCore_4t_rss_mb = r_de_4$rss_peak_mb,
     master_fp_mb = r_m$footprint_peak_mb,
-    devel_1t_fp_mb = r_de_1$footprint_peak_mb,
+    ctmcCore_1t_fp_mb = r_de_1$footprint_peak_mb,
     master_heap_mb = r_m$r_heap_peak_mb,
-    devel_1t_heap_mb = r_de_1$r_heap_peak_mb,
+    ctmcCore_1t_heap_mb = r_de_1$r_heap_peak_mb,
     stringsAsFactors = FALSE
   )
 
   cat(sprintf("  Accuracy: max rel diff -2ll = %.2e (d0) / %.2e (drop) / %.2e (grad) | Q diff = %.1e | UD diff = %.1e\n",
               rel_d0, rel_de, rel_g, q_diff, ifelse(is.na(ud_diff), 0, ud_diff)))
-  cat(sprintf("  Speed   : master=%.4fs | devel(1t)=%.4fs (%.1fx) | devel(4t)=%.4fs (%.1fx) | grad(4t)=%.4fs (%.1fx)\n",
+  cat(sprintf("  Speed   : master=%.4fs | ctmcCore(1t)=%.4fs (%.1fx) | ctmcCore(4t)=%.4fs (%.1fx) | grad(4t)=%.4fs (%.1fx)\n",
               median(r_m$times), median(r_de_1$times), median(r_m$times)/median(r_de_1$times),
               median(r_de_4$times), median(r_m$times)/median(r_de_4$times),
               median(r_g_4$times), median(r_m$times)/median(r_g_4$times)))
-  cat(sprintf("  Memory  : RSS master=%.1f MB -> devel(1t)=%.1f MB (%.0f%%) | Footprint master=%.1f -> devel(1t)=%.1f MB | R heap %.1f -> %.1f MB\n",
+  cat(sprintf("  Memory  : RSS master=%.1f MB -> ctmcCore(1t)=%.1f MB (%.0f%%) | Footprint master=%.1f -> ctmcCore(1t)=%.1f MB | R heap %.1f -> %.1f MB\n",
               r_m$rss_peak_mb, r_de_1$rss_peak_mb, 100 * (r_de_1$rss_peak_mb - r_m$rss_peak_mb) / r_m$rss_peak_mb,
               r_m$footprint_peak_mb, r_de_1$footprint_peak_mb,
               r_m$r_heap_peak_mb, r_de_1$r_heap_peak_mb))
@@ -308,29 +308,29 @@ for (cs in cases) {
                   se = sqrt(diag(fit$vcov)), conv = fit$opt$convergence)
     ', nth))
 
-    fit_d1 <- run_isolated(lib_devel, fit_d_body(1L), in_case)
-    fit_d4 <- run_isolated(lib_devel, fit_d_body(4L), in_case)
+    fit_d1 <- run_isolated(lib_ctmcCore, fit_d_body(1L), in_case)
+    fit_d4 <- run_isolated(lib_ctmcCore, fit_d_body(4L), in_case)
 
     fit_rows[[length(fit_rows) + 1L]] <- data.frame(
       grid = cs$name, cells = cs$nx^2,
-      master_s = fit_m$t_fit, devel_1t_s = fit_d1$t_fit, devel_4t_s = fit_d4$t_fit,
+      master_s = fit_m$t_fit, ctmcCore_1t_s = fit_d1$t_fit, ctmcCore_4t_s = fit_d4$t_fit,
       speedup_1t = fit_m$t_fit / fit_d1$t_fit,
       speedup_4t = fit_m$t_fit / fit_d4$t_fit,
       ll_diff = abs(fit_d4$log_lik - fit_m$log_lik),
       max_par_diff = max(abs(fit_d4$par - fit_m$par)),
       max_se_diff = max(abs(fit_d4$se - fit_m$se)),
       master_rss_mb = fit_m$rss_peak_mb,
-      devel_1t_rss_mb = fit_d1$rss_peak_mb,
-      devel_4t_rss_mb = fit_d4$rss_peak_mb,
+      ctmcCore_1t_rss_mb = fit_d1$rss_peak_mb,
+      ctmcCore_4t_rss_mb = fit_d4$rss_peak_mb,
       master_fp_mb = fit_m$footprint_peak_mb,
-      devel_1t_fp_mb = fit_d1$footprint_peak_mb,
-      devel_4t_fp_mb = fit_d4$footprint_peak_mb,
+      ctmcCore_1t_fp_mb = fit_d1$footprint_peak_mb,
+      ctmcCore_4t_fp_mb = fit_d4$footprint_peak_mb,
       master_heap_mb = fit_m$r_heap_peak_mb,
-      devel_4t_heap_mb = fit_d4$r_heap_peak_mb,
+      ctmcCore_4t_heap_mb = fit_d4$r_heap_peak_mb,
       stringsAsFactors = FALSE
     )
 
-    cat(sprintf("  Full fit: master=%.2fs (RSS=%.1f, FP=%.1f MB) | devel(1t)=%.2fs (%.1fx, RSS=%.1f, FP=%.1f MB) | devel(4t)=%.2fs (%.1fx, RSS=%.1f, FP=%.1f MB)\n",
+    cat(sprintf("  Full fit: master=%.2fs (RSS=%.1f, FP=%.1f MB) | ctmcCore(1t)=%.2fs (%.1fx, RSS=%.1f, FP=%.1f MB) | ctmcCore(4t)=%.2fs (%.1fx, RSS=%.1f, FP=%.1f MB)\n",
                 fit_m$t_fit, fit_m$rss_peak_mb, fit_m$footprint_peak_mb,
                 fit_d1$t_fit, fit_m$t_fit/fit_d1$t_fit, fit_d1$rss_peak_mb, fit_d1$footprint_peak_mb,
                 fit_d4$t_fit, fit_m$t_fit/fit_d4$t_fit, fit_d4$rss_peak_mb, fit_d4$footprint_peak_mb))
@@ -353,7 +353,7 @@ cat("\n=== FULL FIT TABLE ===\n")
 print(fit_df, digits = 4, row.names = FALSE)
 
 saveRDS(
-  list(lik = lik_df, fit = fit_df, master_sha = master_sha, devel_sha = devel_sha),
+  list(lik = lik_df, fit = fit_df, master_sha = master_sha, ctmcCore_sha = ctmcCore_sha),
   file.path(work_dir, "mmpp_bench_results.rds")
 )
 
@@ -363,10 +363,10 @@ fmt_sci <- function(x) ifelse(is.na(x), "—", formatC(x, digits = 2, format = "
 elapsed_min <- as.numeric(difftime(Sys.time(), t_bench_start, units = "mins"))
 
 report_lines <- c(
-  sprintf("# `moveMMPP`: `master` (`%s`) vs `devel` (`%s`) — Benchmark Report", master_sha, devel_sha),
+  sprintf("# `moveMMPP`: `master` (`%s`) vs `ctmcCore` (`%s`) — Benchmark Report", master_sha, ctmcCore_sha),
   "",
   sprintf(
-    "Generated %s by `testing_info/bench_mmpp_master_vs_devel.R` (runtime %.1f min; %s, %s, R %s).",
+    "Generated %s by `testing_info/bench_mmpp_master_vs_ctmcCore.R` (runtime %.1f min; %s, %s, R %s).",
     format(Sys.time(), "%Y-%m-%d %H:%M"),
     elapsed_min,
     Sys.info()[["sysname"]],
@@ -377,11 +377,11 @@ report_lines <- c(
   "## Setup",
   "",
   sprintf("- **master:** `%s`", master_sha),
-  sprintf("- **devel:** `%s`", devel_sha),
+  sprintf("- **ctmcCore:** `%s`", ctmcCore_sha),
   "- **Model:** 4-period time-varying `lambda ~ 1 + hab1 + period`, static `q_r ~ 1 + hab1`, `q_m ~ hab2`, `log` links, `struc = \"mult\"`, `norm = TRUE`.",
   "- **Timing & memory:** Median of 3 replicates after warm-up across 3 parameter vectors; each mode executed in an isolated fresh R subprocess (`gc()` peak R heap and `/usr/bin/time -l` peak OS RSS).",
   "",
-  "## 1. Numerical Agreement (`master` vs `devel`)",
+  "## 1. Numerical Agreement (`master` vs `ctmcCore`)",
   "",
   "| Grid (cells) | Sightings | Max rel diff `-2ll` (`drop = 0`) | Max rel diff `-2ll` (`drop = 1e-8`) | Max rel diff `-2ll` (`grad`, 4t) | Max `|Q_ii diff|` | Max `|UD diff|` |",
   "|---|---:|---:|---:|---:|---:|---:|",
@@ -395,41 +395,41 @@ report_lines <- c(
   "",
   "## 2. Speed-Up (Data Prep, Likelihood, & 6-Parameter Gradient)",
   "",
-  "| Grid (cells) | Data prep (`master` -> `devel`) | `master` `-2ll` | `devel` `drop = 0` (1t) | `devel` `drop = 1e-8` (1t) | `devel` `drop = 1e-8` (4t) | `devel` `grad` (4t) |",
+  "| Grid (cells) | Data prep (`master` -> `ctmcCore`) | `master` `-2ll` | `ctmcCore` `drop = 0` (1t) | `ctmcCore` `drop = 1e-8` (1t) | `ctmcCore` `drop = 1e-8` (4t) | `ctmcCore` `grad` (4t) |",
   "|---|---:|---:|---:|---:|---:|---:|",
   vapply(seq_len(nrow(lik_df)), \(i) {
     r <- lik_df[i, ]
     sprintf("| %s | %.3f -> %.3f s (%.1fx) | %.3f s | %.3f s (%.1fx) | %.3f s (%.1fx) | %.3f s (**%.1fx**) | %.3f s (%.1fx) |",
-            r$grid, r$prep_master_s, r$prep_devel_s, r$prep_speedup,
+            r$grid, r$prep_master_s, r$prep_ctmcCore_s, r$prep_speedup,
             r$master_s,
-            r$devel_d0_1t_s, r$master_s / r$devel_d0_1t_s,
-            r$devel_drop_1t_s, r$speedup_1t,
-            r$devel_drop_4t_s, r$speedup_4t,
-            r$devel_grad_4t_s, r$speedup_grad_4t)
+            r$ctmcCore_d0_1t_s, r$master_s / r$ctmcCore_d0_1t_s,
+            r$ctmcCore_drop_1t_s, r$speedup_1t,
+            r$ctmcCore_drop_4t_s, r$speedup_4t,
+            r$ctmcCore_grad_4t_s, r$speedup_grad_4t)
   }, character(1L)),
   "",
   "## 3. Peak Memory on Likelihood Evaluation (Isolated Subprocesses)",
   "",
-  "| Grid (cells) | Peak OS RSS (`master` -> `devel` 1t) | RSS Change | Peak OS RSS (`devel` 4t) | Peak R Heap (`master` -> `devel` 1t) |",
+  "| Grid (cells) | Peak OS RSS (`master` -> `ctmcCore` 1t) | RSS Change | Peak OS RSS (`ctmcCore` 4t) | Peak R Heap (`master` -> `ctmcCore` 1t) |",
   "|---|---:|---:|---:|---:|",
   vapply(seq_len(nrow(lik_df)), \(i) {
     r <- lik_df[i, ]
-    pct <- 100 * (r$devel_1t_rss_mb - r$master_rss_mb) / r$master_rss_mb
+    pct <- 100 * (r$ctmcCore_1t_rss_mb - r$master_rss_mb) / r$master_rss_mb
     sprintf("| %s | %.1f -> %.1f MB | %.0f%% | %.1f MB | %.1f -> %.1f MB |",
-            r$grid, r$master_rss_mb, r$devel_1t_rss_mb, pct,
-            r$devel_4t_rss_mb, r$master_heap_mb, r$devel_1t_heap_mb)
+            r$grid, r$master_rss_mb, r$ctmcCore_1t_rss_mb, pct,
+            r$ctmcCore_4t_rss_mb, r$master_heap_mb, r$ctmcCore_1t_heap_mb)
   }, character(1L)),
   "",
   "## 4. Full `fit_mmpp()` (Optimization + Hessian/vcov)",
   "",
-  "| Grid (cells) | `master` | `devel` (1t) | `devel` (4t) | `|logLik diff|` | Max `|par diff|` | Max `|SE diff|` | Peak RSS (`master` -> `devel` 1t / 4t) |",
+  "| Grid (cells) | `master` | `ctmcCore` (1t) | `ctmcCore` (4t) | `|logLik diff|` | Max `|par diff|` | Max `|SE diff|` | Peak RSS (`master` -> `ctmcCore` 1t / 4t) |",
   "|---|---:|---:|---:|---:|---:|---:|---:|",
   vapply(seq_len(nrow(fit_df)), \(i) {
     r <- fit_df[i, ]
     sprintf("| %s | %.2f s | %.2f s (%.1fx) | **%.2f s (%.1fx)** | %s | %s | %s | %.1f -> %.1f / %.1f MB |",
-            r$grid, r$master_s, r$devel_1t_s, r$speedup_1t, r$devel_4t_s, r$speedup_4t,
+            r$grid, r$master_s, r$ctmcCore_1t_s, r$speedup_1t, r$ctmcCore_4t_s, r$speedup_4t,
             fmt_sci(r$ll_diff), fmt_sci(r$max_par_diff), fmt_sci(r$max_se_diff),
-            r$master_rss_mb, r$devel_1t_rss_mb, r$devel_4t_rss_mb)
+            r$master_rss_mb, r$ctmcCore_1t_rss_mb, r$ctmcCore_4t_rss_mb)
   }, character(1L))
 )
 

@@ -171,11 +171,7 @@ double propagate(
     }
 
     if (n >= m_lower) {
-      if (n == m_lower || ((n - m_lower) & 127) == 0) {
-        pn = std::exp(n * la - alpha - std::lgamma(n + 1.0));
-      } else {
-        pn *= alpha / (double)n;
-      }
+      pn = poisson_weight_next(n, m_lower, alpha, la, pn);
       if (target_cell >= 0) {
         target_res += pn * ws.vc[target_cell];
       } else {

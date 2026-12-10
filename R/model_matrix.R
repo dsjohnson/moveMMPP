@@ -6,16 +6,9 @@
 #' @name dm_matrix
 NULL
 
-#' @noRd
-is_col_const <- function(X) {
-  nc <- ncol(X)
-  if (nc == 0L) return(logical(0L))
-  if (nrow(X) <= 1L) return(rep(FALSE, nc))
-  vapply(seq_len(nc), \(j) {
-    x <- X[, j]
-    all(x == x[1L])
-  }, logical(1L))
-}
+# is_col_const(): exact constant-column test, from ctmcCore
+#' @importFrom ctmcCore is_col_const
+NULL
 
 #' @rdname dm_matrix
 #' @importFrom stats model.frame model.matrix
