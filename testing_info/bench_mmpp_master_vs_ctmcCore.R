@@ -13,6 +13,21 @@
 ##   - get_Q() and get_lim_ud() exact agreement (abs tol 1e-10)
 ##   - Full fit_mmpp() MLE agreement (-2ll, par, sqrt(diag(vcov)))
 ##   - Speed-up & memory reduction across 400, 2,500, 10,000, 40,000 cells
+##
+## Additional checks (ported from walk's bench_walk_master_vs_ctmcCore.R), each with a
+## tolerance (TOL below) and a PASS/FAIL line at the end:
+##   - -2ll ACCURACY: master and ctmcCore at eq_prec = 1e-8 against a tight-eq_prec
+##     reference (REF_EQ_PREC); the master and ctmcCore references must agree with each other
+##   - predict_mmpp() (sightings + daily aux times, ctmcCore only; master has no predictor):
+##       accuracy against a tight-eq_prec reference, rows sum to 1,
+##       threads (1 vs 4) and drop (0 vs 1e-8) invariance, one joint call = per-individual calls
+##   - -2ll thread invariance (1 vs 4 threads) and by_id: sum of per-individual = total
+##   - analytic gradient (mmpp_n2ll_grad) vs central finite differences (grids <= FD_MAX_CELLS)
+##   - get_lim_ud() for struc = "logistic": closed form vs LU
+##   - predict_mmpp() timing (1 and 4 threads)
+## The accuracy checks are the ones that catch truncation regressions such as the
+## poisson_window issue fixed in ctmcCore 0.1.1: master-vs-ctmcCore agreement alone cannot,
+## because master has its own truncation error of similar size.
 ###############################################################################
 
 suppressPackageStartupMessages({
@@ -26,6 +41,22 @@ dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
 out_dir <- Sys.getenv("BENCH_OUT", file.path(repo_root, "testing_info"))
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 t_bench_start <- Sys.time()
+
+REF_EQ_PREC <- as.numeric(Sys.getenv("BENCH_REF_EQ_PREC", "1e-12"))  # tight reference for accuracy checks
+FD_MAX_CELLS <- as.integer(Sys.getenv("BENCH_FD_MAX_CELLS", "2500"))  # finite-difference gradient check up to this many cells
+TOL <- list(
+  ll_rel   = 1e-8,   # -2ll master vs ctmcCore (relative)
+  ll_acc   = 1e-8,   # -2ll error vs tight reference (relative)
+  ref      = 1e-9,   # master vs ctmcCore tight references must agree (relative)
+  q        = 1e-10,  # get_Q diagonal (absolute)
+  ud       = 1e-10,  # get_lim_ud (absolute), incl. logistic closed vs LU
+  pred_acc = 1e-6,   # predict_mmpp error vs tight reference (absolute probability)
+  pred_inv = 1e-10,  # predict_mmpp threads / joint-vs-per-individual (absolute)
+  pred_drop = 1e-6,  # predict_mmpp drop = 1e-8 vs drop = 0 (absolute)
+  rowsum   = 1e-10,  # predict_mmpp rows sum to 1
+  inv      = 1e-10,  # -2ll thread invariance and by_id sum (absolute)
+  grad_fd  = 1e-5    # analytic vs finite-difference gradient (relative to max(1, |grad|))
+)
 
 run_cmd <- function(cmd, args, wd = NULL, env = character()) {
   old <- if (!is.null(wd)) setwd(wd)
@@ -179,6 +210,7 @@ cases <- list(
 
 lik_rows <- list()
 fit_rows <- list()
+acc_rows <- list()
 
 prep_snippet <- '
   nx <- IN$nx
@@ -203,8 +235,9 @@ for (cs in cases) {
   cat(sprintf("---- Case: %s ----\n", cs$name))
   sim_dat <- simulate_case(cs$nx, cs$n_ind, cs$max_time, cs$min_obs, cs$seed)
   n_obs <- nrow(sim_dat$obs)
-  in_case <- list(obs = sim_dat$obs, h1 = sim_dat$h1, h2 = sim_dat$h2, nx = cs$nx, pars = pars_eval)
-
+  in_case <- list(obs = sim_dat$obs, h1 = sim_dat$h1, h2 = sim_dat$h2, nx = cs$nx, pars = pars_eval,
+                  ref_eq_prec = REF_EQ_PREC, fd_max_cells = FD_MAX_CELLS)
+  
   # Master isolated run (likelihood + Q + UD)
   r_m <- run_isolated(lib_master, paste0(prep_snippet, '
     invisible(mmpp_ll(IN$pars[[1]], dl))
@@ -218,9 +251,11 @@ for (cs in cases) {
     f_ref <- list(par = IN$pars[[1]], data_list = dl)
     Q_diag <- as.numeric(Matrix::diag(get_Q(f_ref)))
     ud_val <- if (nx <= 100L) get_lim_ud(f_ref)$ud else NULL
-    OUT <- list(t_prep = t_prep, vals = vals, times = times, Q_diag = Q_diag, ud = ud_val)
+    dl_ref <- dl; dl_ref$eq_prec <- IN$ref_eq_prec
+    val_ref <- mmpp_ll(IN$pars[[1]], dl_ref)   # tight-eq_prec reference (after timing/memory-relevant work)
+    OUT <- list(t_prep = t_prep, vals = vals, times = times, Q_diag = Q_diag, ud = ud_val, val_ref = val_ref)
   '), in_case)
-
+  
   # ctmcCore isolated runs (separate process per mode for true isolated peak RSS!)
   mk_ctmcCore_body <- function(drop_val, nth, do_grad = FALSE, check_qud = FALSE) {
     paste0(prep_snippet, sprintf('
@@ -243,18 +278,104 @@ for (cs in cases) {
       OUT <- list(t_prep = t_prep, vals = vals, times = times, Q_diag = Q_diag, ud = ud_val)
     ', drop_val, nth, if (do_grad) "TRUE" else "FALSE", if (check_qud) "TRUE" else "FALSE"))
   }
-
+  
   r_d0_1 <- run_isolated(lib_ctmcCore, mk_ctmcCore_body(0,    1L, FALSE, TRUE),  in_case)
   r_de_1 <- run_isolated(lib_ctmcCore, mk_ctmcCore_body(1e-8, 1L, FALSE, FALSE), in_case)
   r_de_4 <- run_isolated(lib_ctmcCore, mk_ctmcCore_body(1e-8, 4L, FALSE, FALSE), in_case)
   r_g_4  <- run_isolated(lib_ctmcCore, mk_ctmcCore_body(1e-8, 4L, TRUE,  FALSE), in_case)
+  
+  # Additional checks (ctmcCore; separate process so the timing/memory runs above are unaffected)
+  r_acc <- run_isolated(lib_ctmcCore, paste0(prep_snippet, '
+    p <- IN$pars[[1]]
+    dl$drop <- 0; dl$nthreads <- 1L
+    dl_ref <- dl; dl_ref$eq_prec <- IN$ref_eq_prec
+    md <- function(A, B) {
+      dx <- Matrix::drop0(methods::as(A, "CsparseMatrix") - methods::as(B, "CsparseMatrix"))@x
+      if (length(dx)) max(abs(dx)) else 0
+    }
+    tm <- function(expr) { t1 <- proc.time()[3]; v <- expr; list(v = v, t = unname(proc.time()[3] - t1)) }
 
+    # -2ll accuracy, by_id, gradient by_id
+    ll_8 <- mmpp_ll(p, dl)
+    ll_ref <- mmpp_ll(p, dl_ref)
+    by_id_diff <- abs(sum(mmpp_ll(p, dl, by_id = TRUE)) - ll_8)
+    g_tot <- mmpp_n2ll_grad(p, dl)
+    g_id <- mmpp_n2ll_grad(p, dl, by_id = TRUE)
+    grad_by_id_diff <- max(abs(rowSums(attr(g_id, "gradient")) - attr(g_tot, "gradient")))
+
+    # analytic gradient vs central finite differences (on the tight-eq_prec likelihood)
+    grad_fd_err <- NA_real_
+    if (nx^2 <= IN$fd_max_cells) {
+      g_an <- attr(mmpp_n2ll_grad(p, dl_ref), "gradient")
+      g_fd <- numDeriv::grad(function(x) mmpp_ll(x, dl_ref), p, method.args = list(r = 4))
+      grad_fd_err <- max(abs(g_an - g_fd)) / max(1, max(abs(g_fd)))
+    }
+
+    # predict_mmpp at sightings + daily aux times
+    ts <- proc$timestamp
+    aux <- seq(min(ts), max(ts), by = "1 day")
+    fit0 <- list(par = p, data_list = dl)
+    invisible(predict_mmpp(fit0, proc, aux_timestamp = aux, nthreads = 1L))   # warm-up
+    pr1 <- tm(predict_mmpp(fit0, proc, aux_timestamp = aux, nthreads = 1L))
+    pr4 <- tm(predict_mmpp(fit0, proc, aux_timestamp = aux, nthreads = 4L))
+    prd <- predict_mmpp(fit0, proc, aux_timestamp = aux, nthreads = 1L, drop = 1e-8)
+    prr <- predict_mmpp(list(par = p, data_list = dl_ref), proc, aux_timestamp = aux, nthreads = 1L)
+    lsp <- pr1$v$local_state_prob
+    pred_err <- md(lsp, prr$local_state_prob)
+    pred_thr <- md(lsp, pr4$v$local_state_prob)
+    pred_drop <- md(lsp, prd$local_state_prob)
+    rowsum_err <- max(abs(Matrix::rowSums(lsp) - 1))
+    # one joint call vs one call per individual (same rows, same order)
+    pred_joint <- 0
+    for (k in unique(proc$id)) {
+      sub <- proc[proc$id == k, , drop = FALSE]
+      for (a in setdiff(names(attributes(proc)), c("names", "row.names", "class"))) attr(sub, a) <- attr(proc, a)
+      pk <- predict_mmpp(fit0, sub, aux_timestamp = aux, nthreads = 1L)$local_state_prob
+      pred_joint <- max(pred_joint, md(pk, lsp[which(pr1$v$times$id == k), , drop = FALSE]))
+    }
+
+    # get_lim_ud, struc = "logistic": closed form vs LU
+    ud_log_diff <- NA_real_
+    if (nx <= 100L) {
+      mp_log <- mmpp_control(
+        lambda = mmpp_model(~ 1 + hab1 + period, link = "log"),
+        q_r = mmpp_model(~ 1 + hab1, link = "log"),
+        q_m = mmpp_model(~ hab2),
+        struc = "logistic"
+      )
+      f_log <- fit_mmpp(proc, ddl, model_parameters = mp_log, fit = FALSE)
+      fit_log <- list(par = p, data_list = f_log$data_list)
+      ud_log_diff <- max(abs(get_lim_ud(fit_log, method = "closed")$ud - get_lim_ud(fit_log, method = "lu")$ud))
+    }
+    OUT <- list(ll_8 = ll_8, ll_ref = ll_ref, by_id_diff = by_id_diff, grad_by_id_diff = grad_by_id_diff,
+                grad_fd_err = grad_fd_err, n_pred_rows = nrow(lsp), n_aux = length(aux),
+                pred_t1 = pr1$t, pred_t4 = pr4$t, pred_err = pred_err, pred_thr = pred_thr,
+                pred_drop = pred_drop, rowsum_err = rowsum_err, pred_joint = pred_joint,
+                ud_log_diff = ud_log_diff)
+  '), in_case)
+  
+  acc_rows[[length(acc_rows) + 1L]] <- data.frame(
+    grid = cs$name, cells = cs$nx^2,
+    ll_err_master = abs(r_m$vals[1] - r_acc$ll_ref) / abs(r_acc$ll_ref),
+    ll_err_ctmcCore = abs(r_acc$ll_8 - r_acc$ll_ref) / abs(r_acc$ll_ref),
+    ref_agree = abs(r_m$val_ref - r_acc$ll_ref) / abs(r_acc$ll_ref),
+    ll_thread_diff = max(abs(r_de_1$vals - r_de_4$vals)),
+    by_id_diff = max(r_acc$by_id_diff, r_acc$grad_by_id_diff),
+    grad_fd_err = r_acc$grad_fd_err,
+    pred_rows = r_acc$n_pred_rows, pred_aux = r_acc$n_aux,
+    pred_1t_s = r_acc$pred_t1, pred_4t_s = r_acc$pred_t4,
+    pred_err = r_acc$pred_err, pred_thread_diff = r_acc$pred_thr, pred_drop_diff = r_acc$pred_drop,
+    pred_joint_diff = r_acc$pred_joint, rowsum_err = r_acc$rowsum_err,
+    ud_logistic_diff = r_acc$ud_log_diff,
+    stringsAsFactors = FALSE
+  )
+  
   rel_d0 <- max(abs(r_d0_1$vals - r_m$vals) / pmax(abs(r_m$vals), 1))
   rel_de <- max(abs(r_de_4$vals - r_m$vals) / pmax(abs(r_m$vals), 1))
   rel_g  <- max(abs(r_g_4$vals  - r_m$vals) / pmax(abs(r_m$vals), 1))
   q_diff <- max(abs(r_d0_1$Q_diag - r_m$Q_diag))
   ud_diff <- if (!is.null(r_m$ud)) max(abs(r_d0_1$ud - r_m$ud)) else NA_real_
-
+  
   lik_rows[[length(lik_rows) + 1L]] <- data.frame(
     grid = cs$name, cells = cs$nx^2, sightings = n_obs,
     prep_master_s = r_m$t_prep, prep_ctmcCore_s = r_de_1$t_prep,
@@ -278,9 +399,15 @@ for (cs in cases) {
     ctmcCore_1t_heap_mb = r_de_1$r_heap_peak_mb,
     stringsAsFactors = FALSE
   )
-
+  
   cat(sprintf("  Accuracy: max rel diff -2ll = %.2e (d0) / %.2e (drop) / %.2e (grad) | Q diff = %.1e | UD diff = %.1e\n",
               rel_d0, rel_de, rel_g, q_diff, ifelse(is.na(ud_diff), 0, ud_diff)))
+  a <- acc_rows[[length(acc_rows)]]
+  cat(sprintf("  Extra   : -2ll err vs eq_prec %g: master %.2e / ctmcCore %.2e (refs agree %.1e) | predict err %.2e | pred thr/drop/joint %.1e/%.1e/%.1e | grad FD %s | logistic UD %s\n",
+              REF_EQ_PREC, a$ll_err_master, a$ll_err_ctmcCore, a$ref_agree, a$pred_err,
+              a$pred_thread_diff, a$pred_drop_diff, a$pred_joint_diff,
+              if (is.na(a$grad_fd_err)) "skipped" else sprintf("%.1e", a$grad_fd_err),
+              if (is.na(a$ud_logistic_diff)) "skipped" else sprintf("%.1e", a$ud_logistic_diff)))
   cat(sprintf("  Speed   : master=%.4fs | ctmcCore(1t)=%.4fs (%.1fx) | ctmcCore(4t)=%.4fs (%.1fx) | grad(4t)=%.4fs (%.1fx)\n",
               median(r_m$times), median(r_de_1$times), median(r_m$times)/median(r_de_1$times),
               median(r_de_4$times), median(r_m$times)/median(r_de_4$times),
@@ -289,7 +416,7 @@ for (cs in cases) {
               r_m$rss_peak_mb, r_de_1$rss_peak_mb, 100 * (r_de_1$rss_peak_mb - r_m$rss_peak_mb) / r_m$rss_peak_mb,
               r_m$footprint_peak_mb, r_de_1$footprint_peak_mb,
               r_m$r_heap_peak_mb, r_de_1$r_heap_peak_mb))
-
+  
   if (cs$do_fit) {
     fit_m <- run_isolated(lib_master, paste0(prep_snippet, '
       t0 <- proc.time()[3]
@@ -298,7 +425,7 @@ for (cs in cases) {
       OUT <- list(t_fit = t_fit, par = fit$par, log_lik = fit$log_lik,
                   se = sqrt(diag(fit$vcov)), conv = fit$opt$convergence)
     '), in_case)
-
+    
     fit_d_body <- function(nth) paste0(prep_snippet, sprintf('
       t0 <- proc.time()[3]
       fit <- suppressMessages(fit_mmpp(proc, ddl, model_parameters = mp, hessian = TRUE,
@@ -307,10 +434,10 @@ for (cs in cases) {
       OUT <- list(t_fit = t_fit, par = fit$par, log_lik = fit$log_lik,
                   se = sqrt(diag(fit$vcov)), conv = fit$opt$convergence)
     ', nth))
-
+    
     fit_d1 <- run_isolated(lib_ctmcCore, fit_d_body(1L), in_case)
     fit_d4 <- run_isolated(lib_ctmcCore, fit_d_body(4L), in_case)
-
+    
     fit_rows[[length(fit_rows) + 1L]] <- data.frame(
       grid = cs$name, cells = cs$nx^2,
       master_s = fit_m$t_fit, ctmcCore_1t_s = fit_d1$t_fit, ctmcCore_4t_s = fit_d4$t_fit,
@@ -329,7 +456,7 @@ for (cs in cases) {
       ctmcCore_4t_heap_mb = fit_d4$r_heap_peak_mb,
       stringsAsFactors = FALSE
     )
-
+    
     cat(sprintf("  Full fit: master=%.2fs (RSS=%.1f, FP=%.1f MB) | ctmcCore(1t)=%.2fs (%.1fx, RSS=%.1f, FP=%.1f MB) | ctmcCore(4t)=%.2fs (%.1fx, RSS=%.1f, FP=%.1f MB)\n",
                 fit_m$t_fit, fit_m$rss_peak_mb, fit_m$footprint_peak_mb,
                 fit_d1$t_fit, fit_m$t_fit/fit_d1$t_fit, fit_d1$rss_peak_mb, fit_d1$footprint_peak_mb,
@@ -352,8 +479,46 @@ print(lik_df, digits = 4, row.names = FALSE)
 cat("\n=== FULL FIT TABLE ===\n")
 print(fit_df, digits = 4, row.names = FALSE)
 
+acc_df <- do.call(rbind, acc_rows)
+cat("\n=== ADDITIONAL CHECKS TABLE ===\n")
+print(acc_df, digits = 3, row.names = FALSE)
+
+mx <- function(x) if (all(is.na(x))) NA_real_ else max(x, na.rm = TRUE)
+chk <- function(label, value, tol) {
+  data.frame(check = label, max_value = value, tol = tol,
+             result = if (is.na(value)) "SKIP" else if (value <= tol) "PASS" else "FAIL",
+             stringsAsFactors = FALSE)
+}
+checks_df <- rbind(
+  chk("-2ll master vs ctmcCore, drop = 0 (rel)",           mx(lik_df$rel_diff_d0),        TOL$ll_rel),
+  chk("-2ll master vs ctmcCore, drop = 1e-8, 4t (rel)",    mx(lik_df$rel_diff_drop),      TOL$ll_rel),
+  chk("-2ll master vs ctmcCore, grad engine, 4t (rel)",    mx(lik_df$rel_diff_grad),      TOL$ll_rel),
+  chk("get_Q diagonal master vs ctmcCore (abs)",           mx(lik_df$q_max_diff),         TOL$q),
+  chk("get_lim_ud master vs ctmcCore (abs)",               mx(lik_df$ud_max_diff),        TOL$ud),
+  chk(sprintf("-2ll ctmcCore error vs eq_prec %g (rel)", REF_EQ_PREC), mx(acc_df$ll_err_ctmcCore), TOL$ll_acc),
+  chk(sprintf("-2ll master error vs eq_prec %g (rel)", REF_EQ_PREC),   mx(acc_df$ll_err_master),   TOL$ll_acc),
+  chk("tight references master vs ctmcCore agree (rel)",  mx(acc_df$ref_agree),          TOL$ref),
+  chk("-2ll 1 vs 4 threads (abs)",                         mx(acc_df$ll_thread_diff),     TOL$inv),
+  chk("-2ll / gradient: sum of by_id = total (abs)",       mx(acc_df$by_id_diff),         TOL$inv),
+  chk("analytic vs finite-difference gradient (rel)",      mx(acc_df$grad_fd_err),        TOL$grad_fd),
+  chk(sprintf("predict_mmpp error vs eq_prec %g (abs)", REF_EQ_PREC), mx(acc_df$pred_err), TOL$pred_acc),
+  chk("predict_mmpp rows sum to 1 (abs)",                  mx(acc_df$rowsum_err),         TOL$rowsum),
+  chk("predict_mmpp 1 vs 4 threads (abs)",                 mx(acc_df$pred_thread_diff),   TOL$pred_inv),
+  chk("predict_mmpp joint vs per-individual (abs)",        mx(acc_df$pred_joint_diff),    TOL$pred_inv),
+  chk("predict_mmpp drop 1e-8 vs 0 (abs)",                 mx(acc_df$pred_drop_diff),     TOL$pred_drop),
+  chk("get_lim_ud logistic closed vs LU (abs)",            mx(acc_df$ud_logistic_diff),   TOL$ud)
+)
+cat("\n=== CHECKS ===\n")
+for (i in seq_len(nrow(checks_df))) {
+  cat(sprintf("CHECK  %-52s %s  (max %s, tol %g)\n", checks_df$check[i], checks_df$result[i],
+              if (is.na(checks_df$max_value[i])) "NA" else formatC(checks_df$max_value[i], digits = 3, format = "g"),
+              checks_df$tol[i]))
+}
+
 saveRDS(
-  list(lik = lik_df, fit = fit_df, master_sha = master_sha, ctmcCore_sha = ctmcCore_sha),
+  list(lik = lik_df, fit = fit_df, acc = acc_df, checks = checks_df, tol = TOL, ref_eq_prec = REF_EQ_PREC,
+       master_sha = master_sha, ctmcCore_sha = ctmcCore_sha,
+       ctmcCore_version = as.character(utils::packageVersion("ctmcCore"))),
   file.path(work_dir, "mmpp_bench_results.rds")
 )
 
@@ -377,7 +542,7 @@ report_lines <- c(
   "## Setup",
   "",
   sprintf("- **master:** `%s`", master_sha),
-  sprintf("- **ctmcCore:** `%s`", ctmcCore_sha),
+  sprintf("- **ctmcCore:** `%s` (linked against ctmcCore %s)", ctmcCore_sha, utils::packageVersion("ctmcCore")),
   "- **Model:** 4-period time-varying `lambda ~ 1 + hab1 + period`, static `q_r ~ 1 + hab1`, `q_m ~ hab2`, `log` links, `struc = \"mult\"`, `norm = TRUE`.",
   "- **Timing & memory:** Median of 3 replicates after warm-up across 3 parameter vectors; each mode executed in an isolated fresh R subprocess (`gc()` peak R heap and `/usr/bin/time -l` peak OS RSS).",
   "",
@@ -430,6 +595,39 @@ report_lines <- c(
             r$grid, r$master_s, r$ctmcCore_1t_s, r$speedup_1t, r$ctmcCore_4t_s, r$speedup_4t,
             fmt_sci(r$ll_diff), fmt_sci(r$max_par_diff), fmt_sci(r$max_se_diff),
             r$master_rss_mb, r$ctmcCore_1t_rss_mb, r$ctmcCore_4t_rss_mb)
+  }, character(1L)),
+  "",
+  "## 5. Accuracy Against a Tight Reference (first parameter vector, `drop = 0`)",
+  "",
+  sprintf("Reference: the same model evaluated at `eq_prec = %g`. Master-vs-ctmcCore agreement (section 1) cannot detect truncation regressions on its own, because master has its own truncation error.", REF_EQ_PREC),
+  "",
+  "| Grid (cells) | `-2ll` rel err `master` | `-2ll` rel err `ctmcCore` | References agree (rel) | `predict_mmpp` max abs err | Rows (aux) |",
+  "|---|---:|---:|---:|---:|---:|",
+  vapply(seq_len(nrow(acc_df)), \(i) {
+    r <- acc_df[i, ]
+    sprintf("| %s | %s | %s | %s | %s | %d (%d) |", r$grid, fmt_sci(r$ll_err_master), fmt_sci(r$ll_err_ctmcCore),
+            fmt_sci(r$ref_agree), fmt_sci(r$pred_err), r$pred_rows, r$pred_aux)
+  }, character(1L)),
+  "",
+  "## 6. Invariance, Gradient, and `predict_mmpp` Checks (ctmcCore)",
+  "",
+  "| Grid (cells) | `-2ll` 1t vs 4t | `by_id` sum | Gradient vs FD | Predict 1t vs 4t | Predict joint vs per-individual | Predict `drop` 1e-8 vs 0 | Row sums | Logistic UD closed vs LU | `predict_mmpp` 1t / 4t |",
+  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+  vapply(seq_len(nrow(acc_df)), \(i) {
+    r <- acc_df[i, ]
+    sprintf("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %.3f / %.3f s |", r$grid,
+            fmt_sci(r$ll_thread_diff), fmt_sci(r$by_id_diff), fmt_sci(r$grad_fd_err),
+            fmt_sci(r$pred_thread_diff), fmt_sci(r$pred_joint_diff), fmt_sci(r$pred_drop_diff),
+            fmt_sci(r$rowsum_err), fmt_sci(r$ud_logistic_diff), r$pred_1t_s, r$pred_4t_s)
+  }, character(1L)),
+  "",
+  "## 7. Checks Summary",
+  "",
+  "| Check | Max | Tolerance | Result |",
+  "|---|---:|---:|---|",
+  vapply(seq_len(nrow(checks_df)), \(i) {
+    r <- checks_df[i, ]
+    sprintf("| %s | %s | %g | **%s** |", r$check, fmt_sci(r$max_value), r$tol, r$result)
   }, character(1L))
 )
 
