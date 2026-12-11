@@ -352,18 +352,18 @@ display: none;
 </div>
 
 
-<div id="movemmpp-master-54de1bc-vs-ctmccore-e0e331f-benchmark-report" class="section level1">
+<div id="movemmpp-master-54de1bc-vs-devel-c82149a-benchmark-report" class="section level1">
 <h1><code>moveMMPP</code>: <code>master</code> (<code>54de1bc</code>) vs
-<code>ctmcCore</code> (<code>e0e331f</code>) — Benchmark Report</h1>
-<p>Generated 2026-12-10 11:55 by
-<code>testing_info/bench_mmpp_master_vs_ctmcCore.R</code> (runtime 3.5
-min; Darwin, arm64, R 4.5.2).</p>
+<code>devel</code> (<code>c82149a</code>) — Benchmark Report</h1>
+<p>Generated 2026-12-10 16:10 by
+<code>testing_info/bench_mmpp_master_vs_devel.R</code> (runtime 3.7 min;
+Darwin, arm64, R 4.5.2).</p>
 <div id="setup" class="section level2">
 <h2>Setup</h2>
 <ul>
 <li><strong>master:</strong> <code>54de1bc</code></li>
-<li><strong>ctmcCore:</strong> <code>e0e331f</code> (linked against
-ctmcCore 0.1.1)</li>
+<li><strong>devel:</strong> <code>c82149a</code> (linked against devel
+0.0.1.9000)</li>
 <li><strong>Model:</strong> 4-period time-varying
 <code>lambda ~ 1 + hab1 + period</code>, static
 <code>q_r ~ 1 + hab1</code>, <code>q_m ~ hab2</code>, <code>log</code>
@@ -374,9 +374,9 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <code>/usr/bin/time -l</code> peak OS RSS).</li>
 </ul>
 </div>
-<div id="numerical-agreement-master-vs-ctmccore" class="section level2">
+<div id="numerical-agreement-master-vs-devel" class="section level2">
 <h2>1. Numerical Agreement (<code>master</code> vs
-<code>ctmcCore</code>)</h2>
+<code>devel</code>)</h2>
 <table>
 <colgroup>
 <col width="11%" />
@@ -457,52 +457,50 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <tr class="header">
 <th>Grid (cells)</th>
 <th align="right">Data prep (<code>master</code> -&gt;
-<code>ctmcCore</code>)</th>
+<code>devel</code>)</th>
 <th align="right"><code>master</code> <code>-2ll</code></th>
-<th align="right"><code>ctmcCore</code> <code>drop = 0</code> (1t)</th>
-<th align="right"><code>ctmcCore</code> <code>drop = 1e-8</code>
-(1t)</th>
-<th align="right"><code>ctmcCore</code> <code>drop = 1e-8</code>
-(4t)</th>
-<th align="right"><code>ctmcCore</code> <code>grad</code> (4t)</th>
+<th align="right"><code>devel</code> <code>drop = 0</code> (1t)</th>
+<th align="right"><code>devel</code> <code>drop = 1e-8</code> (1t)</th>
+<th align="right"><code>devel</code> <code>drop = 1e-8</code> (4t)</th>
+<th align="right"><code>devel</code> <code>grad</code> (4t)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td>20x20 (400)</td>
-<td align="right">0.076 -&gt; 0.264 s (0.3x)</td>
+<td align="right">0.079 -&gt; 0.288 s (0.3x)</td>
 <td align="right">0.009 s</td>
-<td align="right">0.004 s (2.2x)</td>
+<td align="right">0.003 s (3.0x)</td>
 <td align="right">0.006 s (1.5x)</td>
 <td align="right">0.002 s (<strong>4.5x</strong>)</td>
 <td align="right">0.005 s (1.8x)</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
-<td align="right">0.166 -&gt; 0.309 s (0.5x)</td>
-<td align="right">0.089 s</td>
-<td align="right">0.019 s (4.7x)</td>
-<td align="right">0.016 s (5.6x)</td>
-<td align="right">0.005 s (<strong>17.8x</strong>)</td>
-<td align="right">0.018 s (4.9x)</td>
+<td align="right">0.168 -&gt; 0.324 s (0.5x)</td>
+<td align="right">0.094 s</td>
+<td align="right">0.020 s (4.7x)</td>
+<td align="right">0.017 s (5.5x)</td>
+<td align="right">0.005 s (<strong>18.8x</strong>)</td>
+<td align="right">0.018 s (5.2x)</td>
 </tr>
 <tr class="odd">
 <td>100x100 (10,000)</td>
-<td align="right">0.553 -&gt; 0.390 s (1.4x)</td>
-<td align="right">0.452 s</td>
-<td align="right">0.047 s (9.6x)</td>
-<td align="right">0.024 s (18.8x)</td>
-<td align="right">0.008 s (<strong>56.5x</strong>)</td>
-<td align="right">0.027 s (16.7x)</td>
+<td align="right">0.564 -&gt; 0.393 s (1.4x)</td>
+<td align="right">0.506 s</td>
+<td align="right">0.047 s (10.8x)</td>
+<td align="right">0.024 s (21.1x)</td>
+<td align="right">0.008 s (<strong>63.2x</strong>)</td>
+<td align="right">0.028 s (18.1x)</td>
 </tr>
 <tr class="even">
 <td>200x200 (40,000)</td>
-<td align="right">2.187 -&gt; 0.768 s (2.8x)</td>
-<td align="right">2.025 s</td>
-<td align="right">0.059 s (34.3x)</td>
-<td align="right">0.030 s (67.5x)</td>
-<td align="right">0.013 s (<strong>155.8x</strong>)</td>
-<td align="right">0.037 s (54.7x)</td>
+<td align="right">2.402 -&gt; 0.855 s (2.8x)</td>
+<td align="right">2.164 s</td>
+<td align="right">0.060 s (36.1x)</td>
+<td align="right">0.031 s (69.8x)</td>
+<td align="right">0.013 s (<strong>166.5x</strong>)</td>
+<td align="right">0.039 s (55.5x)</td>
 </tr>
 </tbody>
 </table>
@@ -521,41 +519,41 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <tr class="header">
 <th>Grid (cells)</th>
 <th align="right">Peak OS RSS (<code>master</code> -&gt;
-<code>ctmcCore</code> 1t)</th>
+<code>devel</code> 1t)</th>
 <th align="right">RSS Change</th>
-<th align="right">Peak OS RSS (<code>ctmcCore</code> 4t)</th>
+<th align="right">Peak OS RSS (<code>devel</code> 4t)</th>
 <th align="right">Peak R Heap (<code>master</code> -&gt;
-<code>ctmcCore</code> 1t)</th>
+<code>devel</code> 1t)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td>20x20 (400)</td>
-<td align="right">449.5 -&gt; 427.0 MB</td>
-<td align="right">-5%</td>
-<td align="right">434.0 MB</td>
-<td align="right">308.2 -&gt; 313.3 MB</td>
+<td align="right">475.7 -&gt; 428.1 MB</td>
+<td align="right">-10%</td>
+<td align="right">440.0 MB</td>
+<td align="right">308.2 -&gt; 313.5 MB</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
-<td align="right">579.1 -&gt; 452.8 MB</td>
-<td align="right">-22%</td>
-<td align="right">459.4 MB</td>
-<td align="right">318.2 -&gt; 319.4 MB</td>
+<td align="right">655.5 -&gt; 439.3 MB</td>
+<td align="right">-33%</td>
+<td align="right">455.3 MB</td>
+<td align="right">318.2 -&gt; 319.5 MB</td>
 </tr>
 <tr class="odd">
 <td>100x100 (10,000)</td>
-<td align="right">660.7 -&gt; 443.0 MB</td>
-<td align="right">-33%</td>
-<td align="right">474.3 MB</td>
-<td align="right">340.8 -&gt; 331.8 MB</td>
+<td align="right">869.1 -&gt; 524.1 MB</td>
+<td align="right">-40%</td>
+<td align="right">496.5 MB</td>
+<td align="right">340.8 -&gt; 331.9 MB</td>
 </tr>
 <tr class="even">
 <td>200x200 (40,000)</td>
-<td align="right">1127.2 -&gt; 569.5 MB</td>
-<td align="right">-49%</td>
-<td align="right">640.1 MB</td>
-<td align="right">383.2 -&gt; 395.9 MB</td>
+<td align="right">1231.6 -&gt; 556.1 MB</td>
+<td align="right">-55%</td>
+<td align="right">633.8 MB</td>
+<td align="right">383.2 -&gt; 396.0 MB</td>
 </tr>
 </tbody>
 </table>
@@ -577,35 +575,35 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <tr class="header">
 <th>Grid (cells)</th>
 <th align="right"><code>master</code></th>
-<th align="right"><code>ctmcCore</code> (1t)</th>
-<th align="right"><code>ctmcCore</code> (4t)</th>
+<th align="right"><code>devel</code> (1t)</th>
+<th align="right"><code>devel</code> (4t)</th>
 <th align="right"><code>|logLik diff|</code></th>
 <th align="right">Max <code>|par diff|</code></th>
 <th align="right">Max <code>|SE diff|</code></th>
-<th align="right">Peak RSS (<code>master</code> -&gt;
-<code>ctmcCore</code> 1t / 4t)</th>
+<th align="right">Peak RSS (<code>master</code> -&gt; <code>devel</code>
+1t / 4t)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td>20x20 (400)</td>
-<td align="right">4.20 s</td>
-<td align="right">1.35 s (3.1x)</td>
-<td align="right"><strong>0.58 s (7.2x)</strong></td>
+<td align="right">4.36 s</td>
+<td align="right">1.37 s (3.2x)</td>
+<td align="right"><strong>0.56 s (7.7x)</strong></td>
 <td align="right">1.68e-08</td>
 <td align="right">1.04e-06</td>
 <td align="right">1.60e-06</td>
-<td align="right">557.9 -&gt; 439.5 / 426.7 MB</td>
+<td align="right">540.3 -&gt; 423.2 / 456.1 MB</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
-<td align="right">33.84 s</td>
-<td align="right">2.28 s (14.8x)</td>
-<td align="right"><strong>0.86 s (39.4x)</strong></td>
+<td align="right">37.46 s</td>
+<td align="right">2.31 s (16.2x)</td>
+<td align="right"><strong>0.87 s (43.1x)</strong></td>
 <td align="right">1.22e-08</td>
 <td align="right">1.13e-06</td>
 <td align="right">8.64e-07</td>
-<td align="right">801.2 -&gt; 500.8 / 481.4 MB</td>
+<td align="right">811.0 -&gt; 473.1 / 529.0 MB</td>
 </tr>
 </tbody>
 </table>
@@ -614,7 +612,7 @@ fresh R subprocess (<code>gc()</code> peak R heap and
 <h2>5. Accuracy Against a Tight Reference (first parameter vector,
 <code>drop = 0</code>)</h2>
 <p>Reference: the same model evaluated at <code>eq_prec = 1e-12</code>.
-Master-vs-ctmcCore agreement (section 1) cannot detect truncation
+Master-vs-devel agreement (section 1) cannot detect truncation
 regressions on its own, because master has its own truncation error.</p>
 <table>
 <colgroup>
@@ -629,7 +627,7 @@ regressions on its own, because master has its own truncation error.</p>
 <tr class="header">
 <th>Grid (cells)</th>
 <th align="right"><code>-2ll</code> rel err <code>master</code></th>
-<th align="right"><code>-2ll</code> rel err <code>ctmcCore</code></th>
+<th align="right"><code>-2ll</code> rel err <code>devel</code></th>
 <th align="right">References agree (rel)</th>
 <th align="right"><code>predict_mmpp</code> max abs err</th>
 <th align="right">Rows (aux)</th>
@@ -671,9 +669,9 @@ regressions on its own, because master has its own truncation error.</p>
 </tbody>
 </table>
 </div>
-<div id="invariance-gradient-and-predict_mmpp-checks-ctmccore" class="section level2">
+<div id="invariance-gradient-and-predict_mmpp-checks-devel" class="section level2">
 <h2>6. Invariance, Gradient, and <code>predict_mmpp</code> Checks
-(ctmcCore)</h2>
+(devel)</h2>
 <table style="width:100%;">
 <colgroup>
 <col width="7%" />
@@ -712,7 +710,7 @@ regressions on its own, because master has its own truncation error.</p>
 <td align="right">3.21e-11</td>
 <td align="right">8.88e-16</td>
 <td align="right">1.73e-17</td>
-<td align="right">0.139 / 0.012 s</td>
+<td align="right">0.144 / 0.013 s</td>
 </tr>
 <tr class="even">
 <td>50x50 (2,500)</td>
@@ -724,7 +722,7 @@ regressions on its own, because master has its own truncation error.</p>
 <td align="right">5.08e-11</td>
 <td align="right">1.11e-15</td>
 <td align="right">5.96e-18</td>
-<td align="right">0.223 / 0.042 s</td>
+<td align="right">0.233 / 0.043 s</td>
 </tr>
 <tr class="odd">
 <td>100x100 (10,000)</td>
@@ -736,7 +734,7 @@ regressions on its own, because master has its own truncation error.</p>
 <td align="right">7.87e-10</td>
 <td align="right">8.88e-16</td>
 <td align="right">1.08e-17</td>
-<td align="right">0.424 / 0.099 s</td>
+<td align="right">0.443 / 0.099 s</td>
 </tr>
 <tr class="even">
 <td>200x200 (40,000)</td>
@@ -748,7 +746,7 @@ regressions on its own, because master has its own truncation error.</p>
 <td align="right">1.49e-11</td>
 <td align="right">8.88e-16</td>
 <td align="right">—</td>
-<td align="right">0.563 / 0.152 s</td>
+<td align="right">0.568 / 0.152 s</td>
 </tr>
 </tbody>
 </table>
@@ -772,37 +770,37 @@ regressions on its own, because master has its own truncation error.</p>
 </thead>
 <tbody>
 <tr class="odd">
-<td>-2ll master vs ctmcCore, drop = 0 (rel)</td>
+<td>-2ll master vs devel, drop = 0 (rel)</td>
 <td align="right">4.18e-11</td>
 <td align="right">1e-08</td>
 <td><strong>PASS</strong></td>
 </tr>
 <tr class="even">
-<td>-2ll master vs ctmcCore, drop = 1e-8, 4t (rel)</td>
+<td>-2ll master vs devel, drop = 1e-8, 4t (rel)</td>
 <td align="right">4.18e-11</td>
 <td align="right">1e-08</td>
 <td><strong>PASS</strong></td>
 </tr>
 <tr class="odd">
-<td>-2ll master vs ctmcCore, grad engine, 4t (rel)</td>
+<td>-2ll master vs devel, grad engine, 4t (rel)</td>
 <td align="right">4.18e-11</td>
 <td align="right">1e-08</td>
 <td><strong>PASS</strong></td>
 </tr>
 <tr class="even">
-<td>get_Q diagonal master vs ctmcCore (abs)</td>
+<td>get_Q diagonal master vs devel (abs)</td>
 <td align="right">0.00e+00</td>
 <td align="right">1e-10</td>
 <td><strong>PASS</strong></td>
 </tr>
 <tr class="odd">
-<td>get_lim_ud master vs ctmcCore (abs)</td>
+<td>get_lim_ud master vs devel (abs)</td>
 <td align="right">3.56e-17</td>
 <td align="right">1e-10</td>
 <td><strong>PASS</strong></td>
 </tr>
 <tr class="even">
-<td>-2ll ctmcCore error vs eq_prec 1e-12 (rel)</td>
+<td>-2ll devel error vs eq_prec 1e-12 (rel)</td>
 <td align="right">3.21e-13</td>
 <td align="right">1e-08</td>
 <td><strong>PASS</strong></td>
@@ -814,7 +812,7 @@ regressions on its own, because master has its own truncation error.</p>
 <td><strong>PASS</strong></td>
 </tr>
 <tr class="even">
-<td>tight references master vs ctmcCore agree (rel)</td>
+<td>tight references master vs devel agree (rel)</td>
 <td align="right">2.53e-11</td>
 <td align="right">1e-09</td>
 <td><strong>PASS</strong></td>
