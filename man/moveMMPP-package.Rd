@@ -9,11 +9,12 @@
 Using animal resight data, the package functions allow the user to estimate movement rates and resource selection using a continuous-time Markov chain movement model.
 }
 \author{
-\strong{Maintainer}: Devin Johnson \email{devin.johnson@noaa.gov}
+\strong{Maintainer}: Devin S. Johnson \email{devin.johnson@noaa.gov}
 
 Authors:
 \itemize{
-  \item Devin Johnson \email{devin.johnson@noaa.gov}
+  \item Devin S. Johnson \email{devin.johnson@noaa.gov}
+  \item Brett T. McClintock \email{brett.mcclintock@noaa.gov}
 }
 
 }

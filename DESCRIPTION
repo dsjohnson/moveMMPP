@@ -3,7 +3,10 @@ Title: Fit Continuous-Time Markov Modulated Poisson Process Movement Models to A
 Version: 0.0.1.9000
 Date: 2026-12-05
 Authors@R: 
-    person("Devin", "Johnson", , "devin.johnson@noaa.gov", role = c("aut", "cre"))
+    c(
+    person("Devin S.", "Johnson", email="devin.johnson@noaa.gov", role = c("aut", "cre")),
+    person("Brett T.", "McClintock", email="brett.mcclintock@noaa.gov", role = c("aut"))
+    )
 Description: Using animal resight data, the package functions allow the user to 
   estimate movement rates and resource selection using a continuous-time Markov chain 
   movement model. 
