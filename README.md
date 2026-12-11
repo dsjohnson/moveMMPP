@@ -72,7 +72,7 @@ plot(pred, id = 1, bg = get_lim_ud(fit))
 
 ## Time-Varying `Q` and `L`
 
-To allow both detection (`lambda`) and movement (`q_r`, `q_m`) rates to vary across time periods, pass `dynamic_q = TRUE` (or `"q_r"` / `"q_m"`) and period-indexed covariates (`time_covs`, either a named list of multi-layer `SpatRaster`s or a `data.frame` with `period` / `(cell, period)`) to `make_design_data()`:
+To allow both detection (`lambda`) and movement (`q_r`, `q_m`) rates to vary across time periods, pass `dynamic_q = TRUE` (or `"q_r"` / `"q_m"`) and period-indexed covariates (`time_covs`) to `make_design_data()`:
 
 ```r
 # Create multi-layer SpatRasters (one layer per period) for time-varying covariates
@@ -104,5 +104,45 @@ Q_p1 <- get_Q(fit_tv, period = 1)
 plot(fit_tv, what = "ud", period = 1)
 plot(fit_tv, what = "ud", period = np)
 ```
+
+Covariates that do not change over time go in `cell_data` (layers of the `SpatRaster`, or columns of the `sf` object). `time_covs` is only for covariates that change over time, i.e. take a value for each period. Temporal and spatio-temporal ones can be given together, as a single object or as a named list of them:
+
+| object | covariate | one value per |
+| --- | --- | --- |
+| `SpatRaster`, 1 layer per period | spatio-temporal | cell and period |
+| `data.frame` with `period` | temporal (non-spatial) | period |
+| `data.frame` with `cell` and `period` | spatio-temporal | cell and period |
+
+A single-layer `SpatRaster`, a `data.frame` without `period`, or any `time_covs` when there is only one period is an error that says to put the covariate in `cell_data` instead. So a static layer (here a distance-to-centre surface) is added to `cell_data`, and the seasonality index and monthly SST stack go in `time_covs`:
+
+```r
+dist_rast <- setValues(r, sqrt(cx^2 + cy^2))
+names(dist_rast) <- "dist"
+
+ddl_mix <- make_design_data(
+  proc, c(r_cov, dist_rast),                                 # static: in cell_data
+  dynamic_q = TRUE,
+  time_covs = list(
+    sst    = sst_stack,                                      # np layers: spatio-temporal
+    season = data.frame(period = seq_len(np), season = sin(2 * pi * seq_len(np) / np))
+  )
+)
+
+mp_mix <- mmpp_control(
+  lambda = mmpp_model(~ 1 + access + season, link = "log"),  # spatial + temporal
+  q_r    = mmpp_model(~ 1 + dist + sst, link = "log"),       # spatial + spatio-temporal
+  q_m    = mmpp_model(~ habitat + sst, link = "log")          # value in the cell moved to only
+)
+
+fit_mix <- fit_mmpp(proc, ddl_mix, model_parameters = mp_mix, nthreads = 2)
+```
+
+`make_design_data()` returns a list of design data frames, one per model component, holding the covariates its formula can use: `lambda` (detection rate) has one row per cell and period; `q_r` (residency, i.e. the rate of leaving a cell) has one row per cell; and `q_m` (movement, i.e. which neighbouring cell is moved to) has one row per possible move between neighbouring cells. Each covariate in `cell_data` or `time_covs` becomes a column of these data frames.
+
+Because each row of `q_m` is a move from one cell to another, each covariate is added to `q_m` twice: once with its own name, giving its value in the cell moved *to*, and once with the prefix `from_`, giving its value in the cell moved *from* (e.g. `sst` and `from_sst`). Habitat layers in `cell_data` are handled the same way. Note that an origin-cell covariate is not identified when the movement rate is row-normalised with a log link (`struc = "mult"`, `norm = TRUE`, the defaults): the rate is `exp(eta_ij) / sum_j exp(eta_ij)`, so any `q_m` term that is constant across the moves out of a cell — every `from_` column, and any purely temporal covariate — cancels exactly. `fit_mmpp()` drops such terms with a warning naming them. Use `norm = FALSE`, `struc = "add"`, or the `soft_plus` link for `q_m` if you want them estimated.
+
+Covariates in `cell_data` are added to all three data frames. Covariates in `time_covs` need a row for each period, which `lambda` always has but `q_r` and `q_m` have only when `dynamic_q` repeats their rows for each period (`TRUE` for both, or `"q_r"` / `"q_m"` for one). Otherwise these covariates are left out of `q_r` and/or `q_m`, and a warning says so.
+
+A `data.frame` component must cover every period and, if it has `cell`, every cell of `cell_data` (not just the cells with sightings, since `q_r` spans all of them). Covariate names must not repeat those of `cell_data`.
 
 See `vignette("moveMMPP-intro", package = "moveMMPP")` for a complete walkthrough including multi-period simulation, model comparison, and visualization.

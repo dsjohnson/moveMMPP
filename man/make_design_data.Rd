@@ -31,14 +31,41 @@ expanded across time periods to support time-varying covariates in \code{Q}. \co
 expands both \code{q_r} and \code{q_m} by period; \code{"q_r"} or \code{"q_m"} expands only
 the specified component.}
 
-\item{time_covs}{Optional time-varying covariates to merge onto \code{ddl$lambda} (and onto
-\code{ddl$q_r} / \code{ddl$q_m} when expanded by period). Can be either:
+\item{time_covs}{Optional covariates that change over time, i.e. take a value for each period
+(covariates that do not change over time belong in \code{cell_data}). Temporal and
+spatio-temporal covariates can be given together, as a single object or as a named list of them:
 \itemize{
-\item A named \code{list} of \code{SpatRaster} objects (each with \code{nlyr} equal to
-the number of periods and matching \code{cell_data} geometry), or
-\item A \code{data.frame} containing column \code{period} (for period-level covariates)
-or columns \code{cell} and \code{period} (for cell-by-period covariates).
-}}
+\item A \code{SpatRaster} with \strong{one layer per period} (\code{nlyr} equal to the number of
+periods): a spatio-temporal covariate, the layer being the value in that period. Must share
+geometry with \code{cell_data}.
+\item A \code{data.frame} with \code{period} only: a temporal (non-spatial) covariate, one value
+per period.
+\item A \code{data.frame} with \code{cell} and \code{period}: a spatio-temporal covariate.
+}
+A single-layer \code{SpatRaster} or a \code{data.frame} without \code{period} is an error, as is
+any \code{time_covs} when there is only one period (no \code{sighting_data}, or no
+\code{aug_timestamp} breaks): such covariates do not change over time and belong in
+\code{cell_data}. A \code{data.frame} component must cover every period and, if it has \code{cell}, every cell of
+\code{cell_data}; rows for other cells or periods are ignored. Covariate names must not repeat those of
+\code{cell_data} or of another component.
+
+Each covariate (in \code{cell_data} or \code{time_covs}) becomes a column of the design data frames that this function returns (see
+\emph{Value}), which hold the covariates available to the formulas of the matching model
+components in \code{\link{mmpp_control}}: \code{lambda} (detection rate) has one row per cell
+and period; \code{q_r} (residency, i.e. the rate of leaving a cell) has one row per cell; and
+\code{q_m} (movement, i.e. which neighbouring cell is moved to) has one row per possible move
+between neighbouring cells.
+
+Because each row of \code{q_m} is a move from one cell to another, each covariate is added to
+\code{q_m} twice: once with its own name, giving its value in the cell moved \emph{to}, and once
+with the prefix \code{from_}, giving its value in the cell moved \emph{from} (e.g. \code{sst} and
+\code{from_sst}). Habitat layers in \code{cell_data} are handled the same way.
+
+Covariates in \code{cell_data} are added to all three data frames. Covariates in
+\code{time_covs} need a row for each period, which \code{lambda} always has but
+\code{q_r} and \code{q_m} have only when \code{dynamic_q} repeats their rows for each period
+(\code{TRUE} for both, or \code{"q_r"} / \code{"q_m"} for one). Otherwise these covariates are
+left out of \code{q_r} and/or \code{q_m}, and a warning says so.}
 
 \item{directions}{Adjacency directions for \code{SpatRaster} grids (\code{"rook"} or
 \code{"queen"}). Defaults to \code{"rook"}.}
@@ -46,6 +73,20 @@ or columns \code{cell} and \code{period} (for cell-by-period covariates).
 \item{debug}{Debugging level (1-3) for package developers.}
 
 \item{...}{Ignored arguments.}
+}
+\value{
+An object of class \code{mmpp_ddl}: a list of design data frames, one per model component,
+each holding the covariates its formula can use.
+\describe{
+\item{\code{lambda}}{Detection rate: one row per cell and period.}
+\item{\code{q_r}}{Residency (rate of leaving a cell): one row per cell, or per cell and period
+when expanded by \code{dynamic_q}.}
+\item{\code{q_m}}{Movement: one row per possible move between neighbouring cells (columns
+\code{from_cellx}/\code{cellx} and \code{from_}-prefixed covariates for the cell moved from),
+or per move and period when expanded by \code{dynamic_q}.}
+\item{\code{quad_pts}}{Times and periods of the quadrature points (\code{NULL} without
+sighting data).}
+}
 }
 \description{
 Produce design data for use in fitting MMPP movement models

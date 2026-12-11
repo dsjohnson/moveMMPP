@@ -169,6 +169,28 @@ fit_mmpp <- function(
     X_q_m <- dm_q_m(model_parameters$q_m$form, list(q_m = ddl_qm))$X_q_m
     np_q_m <- 1L
   }
+  # With struc = "mult", norm = TRUE and a log link, the movement rate is
+  # exp(eta_ij) / sum_j exp(eta_ij), so any q_m column that is constant over the edges leaving
+  # each cell (e.g. an origin-cell 'from_' covariate) cancels exactly and is not identifiable.
+  # Drop such columns with a warning instead of returning a meaningless estimate.
+  qm_dropped <- NULL
+  if (struc == "mult" && isTRUE(model_parameters$norm) &&
+      identical(model_parameters$q_m$link, "log") && ncol(X_q_m) > 0L) {
+    bad <- origin_constant_cols(X_q_m, from_q, E)
+    if (any(bad)) {
+      qm_dropped <- which(bad)
+      warning("q_m term(s) ", paste0("'", colnames(X_q_m)[bad], "'", collapse = ", "),
+              " dropped: constant across the moves out of each cell, so not identifiable when ",
+              "the movement rate is row-normalised (struc = \"mult\", norm = TRUE, log link). ",
+              "Use norm = FALSE, struc = \"add\", or link = \"soft_plus\" to estimate it.",
+              call. = FALSE)
+      X_q_m <- X_q_m[, !bad, drop = FALSE]
+      if (np_q_m > 1L && (ncol(X_q_m) == 0L || is_period_constant(X_q_m, NULL, E, np))) {
+        X_q_m <- X_q_m[seq_len(E), , drop = FALSE]
+        np_q_m <- 1L
+      }
+    }
+  }
   np_q <- max(np_q_r, np_q_m)
 
   par_map <- list(
@@ -253,6 +275,9 @@ fit_mmpp <- function(
   if (is.null(start)) start <- list()
   if (is.null(start$beta_l)) start$beta_l <- rep(0, ncol(X_l))
   if (is.null(start$beta_q_r)) start$beta_q_r <- rep(0, ncol(X_q_r))
+  if (!is.null(qm_dropped) && length(start$beta_q_m) == ncol(X_q_m) + length(qm_dropped)) {
+    start$beta_q_m <- start$beta_q_m[-qm_dropped]  # user start given for the full formula
+  }
   if (is.null(start$beta_q_m)) start$beta_q_m <- rep(0, ncol(X_q_m))
   par_start <- c(start$beta_l, start$beta_q_r, start$beta_q_m)
 
@@ -412,6 +437,20 @@ fit_mmpp <- function(
   if (debug == 4) browser()
 
   out
+}
+
+#' @noRd
+# Columns of the edge design matrix X (E rows per period block, edges in the same order in every
+# block) that take a single value over the edges leaving each origin cell, in every block.
+origin_constant_cols <- function(X, from, E) {
+  first <- match(from, from)                       # first edge of each origin cell's group
+  nb <- nrow(X) %/% E
+  idx <- rep(first, times = nb) + rep((seq_len(nb) - 1L) * E, each = E)
+  vapply(seq_len(ncol(X)), function(k) {
+    v <- X[, k]
+    tol <- 1e-10 * max(1, max(abs(v)))
+    all(abs(v - v[idx]) <= tol)
+  }, logical(1))
 }
 
 #' @noRd

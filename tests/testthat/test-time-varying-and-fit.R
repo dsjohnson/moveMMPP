@@ -81,7 +81,10 @@ test_that("time-varying covariates in lambda, q_r, and q_m work with exact likel
 
   # Also test data.frame time_covs with dynamic_q = "q_r"
   tc_df <- data.frame(period = seq_len(np), season = seq_len(np) - 1)
-  ddl_qr <- make_design_data(proc, r_base, dynamic_q = "q_r", time_covs = tc_df)
+  # 'season' only reaches q_r, so q_m is not period-expanded: that is expected here
+  ddl_qr <- suppressWarnings(
+    make_design_data(proc, r_base, dynamic_q = "q_r", time_covs = tc_df)
+  )
   mp_qr <- mmpp_control(
     lambda = mmpp_model(~ 1 + season, link = "log"),
     q_r = mmpp_model(~ 1 + season, link = "log"),
@@ -202,9 +205,13 @@ test_that("sf polygon cell_data works with make_design_data, dynamic_q, and exac
   mp <- mmpp_control(
     lambda = mmpp_model(~ 1 + cov1 + trend, link = "log"),
     q_r = mmpp_model(~ 1 + cov1 + trend, link = "log"),
-    q_m = mmpp_model(~ cov2 + trend, link = "log")
+    q_m = mmpp_model(~ cov2 + trend, link = "log"),
+    # 'trend' is period-only, so with norm = TRUE it would cancel in the row sum of the
+    # movement rate (and be dropped); norm = FALSE keeps it identified in q_m
+    norm = FALSE
   )
   f0 <- fit_mmpp(proc, ddl, model_parameters = mp, fit = FALSE, drop = 0)
+  expect_true("trend" %in% colnames(f0$data_list$X_q_m))
   par <- c(-0.8, 0.2, 0.1, -0.3, 0.15, -0.1, 0.3, 0.05)
   vg <- mmpp_n2ll_grad(par, f0$data_list)
   expect_equal(
@@ -212,4 +219,5 @@ test_that("sf polygon cell_data works with make_design_data, dynamic_q, and exac
     numDeriv::grad(\(p) mmpp_ll(p, f0$data_list), par),
     tolerance = 1e-5
   )
+  expect_gt(abs(attr(vg, "gradient")[8]), 1e-6)  # the q_m 'trend' term is in the likelihood
 })

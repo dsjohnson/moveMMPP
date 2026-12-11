@@ -188,6 +188,37 @@ to `make_design_data()`. Note that `time_covs` also accepts a `data.frame`
 with a `period` column (for period-level covariates) or `(cell, period)`
 columns.
 
+`time_covs` is only for covariates that change over time; covariates that do
+not go in `cell_data`. Temporal and spatio-temporal covariates can be given in
+the same call, as a single object or as a named list of them: a `SpatRaster`
+with one layer per period is a spatio-temporal covariate, a `data.frame` with
+`period` is a temporal (non-spatial) covariate, and a `data.frame` with `cell`
+and `period` is a spatio-temporal one. A single-layer `SpatRaster`, a
+`data.frame` without `period`, or any `time_covs` when there is only one period
+is an error. A `data.frame` component must cover every
+period and, if it has `cell`, every cell of `cell_data`.
+
+Each covariate in `cell_data` or `time_covs` becomes a column of the design
+data frames returned by
+`make_design_data()`, one per model component: `lambda` (detection rate) has one
+row per cell and period; `q_r` (residency, i.e. the rate of leaving a cell) has
+one row per cell; and `q_m` (movement, i.e. which neighbouring cell is moved to)
+has one row per possible move between neighbouring cells.
+
+Because each row of `q_m` is a move from one cell to another, each covariate is
+added to `q_m` twice: once with its own name, giving its value in the cell moved
+*to*, and once with the prefix `from_`, giving its value in the cell moved
+*from* (e.g. `sst` and `from_sst`). Covariates in `cell_data` are added to all
+three data frames. Covariates in `time_covs` need a row for each period,
+which `lambda` always has but `q_r` and `q_m` have only when `dynamic_q` repeats
+their rows for each period; otherwise these covariates are left out of `q_r`
+and/or `q_m`, and a warning says so. With the
+default row-normalised log-link movement rate (`struc = "mult"`, `norm = TRUE`),
+a `q_m` term that is constant across the moves out of a cell (every `from_`
+column, or a purely temporal covariate) cancels in the row sum; `fit_mmpp()`
+drops it with a warning. Use `norm = FALSE`, `struc = "add"` or the `soft_plus`
+link to estimate such a term.
+
 ```{r tv-fit}
 aug_ts <- t0_tv + seq(0, max_time, length.out = np + 1L) * 86400
 proc_tv <- process_data(sim_tv$obs, cell_name = "cell", aug_timestamp = aug_ts)
