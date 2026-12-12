@@ -7,16 +7,22 @@
 mmpp_ll(par, data_list, by_id = FALSE, debug = 0, ...)
 }
 \arguments{
-\item{par}{Parameter vector}
+\item{par}{Parameter vector, in the order of \code{fit$par}.}
 
-\item{data_list}{List of required data objects to evaluate likelihood (from
-\code{\link{fit_mmpp}}).}
+\item{data_list}{List of required data objects to evaluate likelihood: the
+\code{data_list} element of a \code{\link{fit_mmpp}} object (\code{fit = FALSE} gives one
+without fitting).}
 
 \item{by_id}{Logical. Return per-individual -2 log-likelihoods instead of their sum?}
 
 \item{debug}{For developers only, leave in the default setting.}
 
 \item{...}{Extra wiggle room for ignored arguments.}
+}
+\value{
+The -2 log-likelihood (a number, or a vector with one value per animal if
+\code{by_id = TRUE}), with attribute \code{zero_obs} if any sighting has zero predicted
+probability.
 }
 \description{
 Evaluate movement MMPP -2 log-likelihood

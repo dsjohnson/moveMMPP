@@ -9,16 +9,27 @@ get_Q(fit, period = 1L, clip = TRUE, sparse = TRUE)
 \arguments{
 \item{fit}{A moveMMPP fitted model object from \code{\link{fit_mmpp}}.}
 
-\item{period}{Period index (1-based) when movement covariates are time-varying. Defaults
-to \code{1L}.}
+\item{period}{Period number (see \code{\link{get_periods}}) when movement covariates are
+time-varying; ignored otherwise. Defaults to \code{1L}.}
 
 \item{clip}{Logical. Apply model \code{clip} (if any)? Defaults to \code{TRUE}.}
 
 \item{sparse}{Logical. Should the matrix be returned in sparse format from the
 \code{Matrix} package? Defaults to \code{TRUE}.}
 }
+\value{
+An \code{ns x ns} matrix (\code{ns} = number of cells): a sparse \code{dgCMatrix} if
+\code{sparse = TRUE}, otherwise a base matrix.
+}
 \description{
-Get movement rate matrix from fitted moveMMPP object
+Returns the estimated rate matrix \eqn{Q} of the movement process: entry
+\eqn{(i, j)} is the rate (per \code{time_unit} of \code{\link{process_data}}) of moving from
+cell \eqn{i} to neighboring cell \eqn{j}, and the diagonal is minus the total rate of leaving
+cell \eqn{i}. Rows and columns are in \code{cellx} order; \code{fit$data_list$cell_map}
+gives the matching cell numbers or ids.
+}
+\seealso{
+\code{\link{get_lim_ud}}, \code{\link{fit_mmpp}}
 }
 \author{
 Devin S. Johnson

@@ -9,9 +9,20 @@ make_sim_par(sim_dm, par)
 \arguments{
 \item{sim_dm}{A list of design matrices resulting from \code{\link{make_sim_dm}}.}
 
-\item{par}{A list corresponding to the coefficients for \code{beta_l}, \code{beta_q_r}, and
-(optionally) \code{beta_q_m}.}
+\item{par}{A named list of coefficient values: \code{beta_l} (detection), \code{beta_q_r}
+(residency) and, if the movement formula has terms, \code{beta_q_m}. Each needs one value
+per column of the matching model matrix in \code{sim_dm} (\code{X_l}, \code{X_q_r},
+\code{X_q_m}), in the same order.}
+}
+\value{
+A list with \code{Q}, the sparse \code{ns x ns} rate matrix (or a list of them, one
+per period, when movement covariates vary over time), and \code{L}, an \code{ns x np}
+matrix of detection rates (one column per period). Pass both to \code{\link{sim_mmpp}}.
 }
 \description{
-Create Q and L matrices for MMPP simulation
+Second of three simulation steps (see \code{\link{make_sim_dm}}): computes the
+movement rate matrix and detection rates implied by chosen coefficient values.
+}
+\seealso{
+\code{\link{make_sim_dm}}, \code{\link{sim_mmpp}}
 }

@@ -1,66 +1,189 @@
 #' @title Produce design data for use in fitting MMPP movement models
+#' @description Builds the tables of covariates (the \emph{design data}) from which the model
+#'   formulas in \code{\link{mmpp_control}} take their variables: one table for detection
+#'   (\code{lambda}), one for residency (\code{q_r}) and one for movement between neighboring
+#'   cells (\code{q_m}). It also works out which cells are neighbors.
 #' @param sighting_data Processed sighting data returned by \code{\link{process_data}}, or
-#'   \code{NULL} when constructing static design data for simulation.
-#' @param cell_data Spatial habitat data: a \code{SpatRaster} from \pkg{terra} or a
-#'   \code{POLYGON}/\code{MULTIPOLYGON} \code{sf} object.
-#' @param rast_mask Raster mask for inaccessible cells when \code{cell_data} is a
-#'   \code{SpatRaster}. Ignored for \code{sf} objects.
+#'   \code{NULL} when constructing static design data for simulation (\code{\link{make_sim_dm}}).
+#'   Every cell in which an animal was seen must be a cell of the model (not masked out).
+#' @param cell_data The study area divided into cells, with the covariates that do not change
+#'   over time (depth, habitat, distance to shore, ...). Either
+#'   \itemize{
+#'     \item a \code{SpatRaster} from \pkg{terra}: each grid cell is a cell of the model, and each
+#'       layer is a covariate named by the layer name. Cells are identified by their \pkg{terra}
+#'       cell number (1 at the top left, counting along rows); neighbors are set by
+#'       \code{directions}; or
+#'     \item an \code{sf} object of \code{POLYGON}/\code{MULTIPOLYGON}s: each polygon is a cell
+#'       of the model, and each non-geometry column is a covariate, except the id column, which
+#'       must have the same name as the \code{cell_name} column of the sighting data (when
+#'       \code{sighting_data} is \code{NULL}, ids 1, 2, ... are created as a \code{cell} column).
+#'       Polygons sharing a boundary are neighbors.
+#'   }
+#'   Covariates must not be missing (\code{NA}) in any cell of the model; for a raster, remove
+#'   such cells with \code{rast_mask}. Layer or column names become the covariate names used in
+#'   formulas.
+#' @param rast_mask Optional single-layer \code{SpatRaster} on the same grid as \code{cell_data}
+#'   that removes cells from the model (for instance land, for a marine species): cells where
+#'   \code{rast_mask} is \code{NA} are removed, and every other cell (whatever its value, even 0)
+#'   is kept. Animals cannot move into or through removed cells, and no sightings may be in
+#'   them. \code{terra::ifel(cond, NA, 1)} builds one. Ignored for \code{sf} objects (leave
+#'   unwanted polygons out instead).
 #' @param dynamic_q Logical or character vector controlling whether movement design data are
 #'   expanded across time periods to support time-varying covariates in \code{Q}. \code{FALSE}
 #'   (default) keeps \code{q_r} and \code{q_m} time-invariant to minimize memory; \code{TRUE}
 #'   expands both \code{q_r} and \code{q_m} by period; \code{"q_r"} or \code{"q_m"} expands only
 #'   the specified component.
-#' @param time_covs Optional covariates that change over time, i.e. take a value for each period
-#'   (covariates that do not change over time belong in \code{cell_data}). Temporal and
-#'   spatio-temporal covariates can be given together, as a single object or as a named list of them:
+#' @param time_covs Optional covariates whose values change over time, such as monthly sea
+#'   surface temperature or a seasonal survey-effort index. Leave as \code{NULL} if you have none.
+#'   Covariates that do not change over time (depth, habitat type, ...) belong in
+#'   \code{cell_data} instead. Give a single object or a named list of objects, each of which is
+#'   one of:
 #'   \itemize{
-#'     \item A \code{SpatRaster} with \strong{one layer per period} (\code{nlyr} equal to the number of
-#'       periods): a spatio-temporal covariate, the layer being the value in that period. Must share
-#'       geometry with \code{cell_data}.
-#'     \item A \code{data.frame} with \code{period} only: a temporal (non-spatial) covariate, one value
-#'       per period.
-#'     \item A \code{data.frame} with \code{cell} and \code{period}: a spatio-temporal covariate.
+#'     \item a \code{SpatRaster} with one layer per period, for a covariate that varies over
+#'       space and time;
+#'     \item a \code{data.frame} with columns \code{period} and one or more covariates, for a
+#'       covariate that varies over time only (the same value everywhere);
+#'     \item a \code{data.frame} with columns \code{cell}, \code{period} and one or more
+#'       covariates, for a covariate that varies over space and time.
 #'   }
-#'   A single-layer \code{SpatRaster} or a \code{data.frame} without \code{period} is an error, as is
-#'   any \code{time_covs} when there is only one period (no \code{sighting_data}, or no
-#'   \code{aug_timestamp} breaks): such covariates do not change over time and belong in
-#'   \code{cell_data}. A \code{data.frame} component must cover every period and, if it has \code{cell}, every cell of
-#'   \code{cell_data}; rows for other cells or periods are ignored. Covariate names must not repeat those of
-#'   \code{cell_data} or of another component.
-#'
-#'   Each covariate (in \code{cell_data} or \code{time_covs}) becomes a column of the design data frames that this function returns (see
-#'   \emph{Value}), which hold the covariates available to the formulas of the matching model
-#'   components in \code{\link{mmpp_control}}: \code{lambda} (detection rate) has one row per cell
-#'   and period; \code{q_r} (residency, i.e. the rate of leaving a cell) has one row per cell; and
-#'   \code{q_m} (movement, i.e. which neighbouring cell is moved to) has one row per possible move
-#'   between neighbouring cells.
-#'
-#'   Because each row of \code{q_m} is a move from one cell to another, each covariate is added to
-#'   \code{q_m} twice: once with its own name, giving its value in the cell moved \emph{to}, and once
-#'   with the prefix \code{from_}, giving its value in the cell moved \emph{from} (e.g. \code{sst} and
-#'   \code{from_sst}). Habitat layers in \code{cell_data} are handled the same way.
-#'
-#'   Covariates in \code{cell_data} are added to all three data frames. Covariates in
-#'   \code{time_covs} need a row for each period, which \code{lambda} always has but
-#'   \code{q_r} and \code{q_m} have only when \code{dynamic_q} repeats their rows for each period
-#'   (\code{TRUE} for both, or \code{"q_r"} / \code{"q_m"} for one). Otherwise these covariates are
-#'   left out of \code{q_r} and/or \code{q_m}, and a warning says so.
-#' @param directions Adjacency directions for \code{SpatRaster} grids (\code{"rook"} or
-#'   \code{"queen"}). Defaults to \code{"rook"}.
+#'   See the section \emph{Time-varying covariates (time_covs)} below for what the periods are and
+#'   exactly how to build each of these, with examples.
+#' @param directions Which grid cells are neighbors (i.e. can be moved between directly) when
+#'   \code{cell_data} is a \code{SpatRaster}: \code{"rook"} (default; the 4 cells sharing an
+#'   edge) or \code{"queen"} (also the 4 diagonal cells). Ignored for \code{sf} objects.
 #' @param debug Debugging level (1-3) for package developers.
 #' @param ... Ignored arguments.
+#' @section Time-varying covariates (time_covs):
+#'
+#'   \strong{What a period is.} The model allows covariates to change from one block of time to the
+#'   next, but not within a block. These blocks are called periods. You choose them with the
+#'   \code{aug_timestamp} argument of \code{\link{process_data}}, either as a step such as
+#'   \code{"1 month"} or as a vector of dates where one period ends and the next begins. Periods
+#'   are numbered 1, 2, 3, ... in time order: period 1 is the one containing the first sighting in
+#'   the data (of any animal) and the last period is the one containing the last sighting. The
+#'   number of periods therefore depends on the dates your sightings span. Run
+#'   \code{\link{get_periods}(sighting_data)} to see how many periods there are and the start and
+#'   end date of each; the examples below call that number \code{np}. A sighting is linked to the
+#'   period it falls in, and a covariate's value for a period applies to the whole period.
+#'
+#'   \strong{What a cell is.} \code{cell_data} divides the study area into cells, and each cell
+#'   has a number or id that a \code{time_covs} data frame uses in its \code{cell} column:
+#'   \itemize{
+#'     \item If \code{cell_data} is a \code{SpatRaster} (a grid), the cell number is the
+#'       \pkg{terra} cell number: cells are numbered 1, 2, 3, ... across the top row from left to
+#'       right, then across the second row, and so on, ending with \code{terra::ncell(cell_data)}
+#'       at the bottom right. This is the same numbering as the \code{cell} column of the
+#'       sighting data. \code{terra::cellFromXY(cell_data, xy)} gives the cell number of a
+#'       coordinate.
+#'     \item If \code{cell_data} is an \code{sf} object (polygons), the cell id is the polygon's
+#'       value in the id column, which has the same name as the \code{cell_name} column given
+#'       to \code{\link{process_data}}.
+#'   }
+#'   Cells removed from the model with \code{rast_mask} are skipped: rows for them may be
+#'   left in a \code{time_covs} data frame and are ignored.
+#'
+#'   \strong{1. A covariate that varies over time only} (e.g. a seasonal index, or total survey
+#'   effort per month). Use a \code{data.frame} with one row per period and these columns:
+#'   \itemize{
+#'     \item \code{period}: the period number, 1 to \code{np};
+#'     \item one column per covariate, named as you want to use it in the model formulas.
+#'   }
+#'   So it has \code{np} rows. For example, with four monthly periods:
+#'   \preformatted{season <- data.frame(
+#'   period = 1:4,
+#'   effort = c(10, 25, 40, 15)   # one value per period
+#' )}
+#'   Several covariates can share one data frame (more columns), or be given as separate data
+#'   frames in the list.
+#'
+#'   \strong{2. A covariate that varies over space and time, as a raster} (e.g. monthly sea
+#'   surface temperature maps). Use a \code{SpatRaster} with exactly \code{np} layers: layer 1
+#'   holds the values for period 1, layer 2 for period 2, and so on. It must have the same grid
+#'   as \code{cell_data} (same extent, resolution and coordinate system). Its layer names do not
+#'   matter; the covariate gets its name from the list, as in
+#'   \code{time_covs = list(sst = sst_stack)}. Combine single-period rasters into one with
+#'   \code{c()}, e.g. \code{sst_stack <- c(sst_jan, sst_feb, sst_mar, sst_apr)}.
+#'
+#'   \strong{3. A covariate that varies over space and time, as a table.} Use a \code{data.frame}
+#'   with one row per combination of cell and period and these columns:
+#'   \itemize{
+#'     \item \code{cell}: the cell number or id (see \emph{What a cell is} above);
+#'     \item \code{period}: the period number, 1 to \code{np};
+#'     \item one column per covariate.
+#'   }
+#'   For a grid, it has \code{terra::ncell(cell_data) * np} rows (rows for masked-out cells may be
+#'   left out); for polygons, \code{nrow(cell_data) * np} rows. The rows may be in any order,
+#'   because they are matched by \code{cell} and \code{period}, not by position.
+#'   \code{expand.grid()} builds every combination:
+#'   \preformatted{front <- expand.grid(cell = 1:terra::ncell(cell_data), period = 1:4)
+#' front$front_dist <- ...   # one value per row}
+#'
+#'   \strong{Rules for all three.} Every period, and in case 3 every cell of the model, must have
+#'   a value: missing rows and \code{NA} values are errors. Rows for periods after \code{np} are
+#'   ignored. A covariate column may be numeric or, for a categorical covariate, character or
+#'   factor. A covariate name may not be one already used by \code{cell_data} or another
+#'   component, or one that \code{make_design_data()} adds itself (\code{cell}, \code{cellx},
+#'   \code{x}, \code{y}, \code{period}, \code{timestamp}, \code{obs}, \code{fix}, or one
+#'   starting with \code{from_}). If you have no sighting data, or did not use
+#'   \code{aug_timestamp}, there is only one period and \code{time_covs} must be \code{NULL}.
+#'
+#'   \strong{Where the covariates end up.} Each covariate (in \code{cell_data} or
+#'   \code{time_covs}) becomes a column of the design data frames that this function returns
+#'   (see \emph{Value}), and can then be used in the formulas of the matching model components
+#'   in \code{\link{mmpp_control}}: \code{lambda} (detection rate) has one row per cell and
+#'   period; \code{q_r} (residency, i.e. the rate of leaving a cell) has one row per cell; and
+#'   \code{q_m} (movement, i.e. which neighboring cell is moved to) has one row per possible
+#'   move between neighboring cells.
+#'
+#'   Because each row of \code{q_m} is a move from one cell to another, each covariate is added to
+#'   \code{q_m} twice: once with its own name, giving its value in the cell moved \emph{to}, and
+#'   once with the prefix \code{from_}, giving its value in the cell moved \emph{from} (e.g.
+#'   \code{sst} and \code{from_sst}). Habitat layers in \code{cell_data} are handled the same way.
+#'
+#'   Covariates in \code{cell_data} are added to all three data frames. Covariates in
+#'   \code{time_covs} need a row for each period, which \code{lambda} always has but \code{q_r}
+#'   and \code{q_m} have only when \code{dynamic_q} repeats their rows for each period
+#'   (\code{TRUE} for both, or \code{"q_r"} / \code{"q_m"} for one). Otherwise they are left out of
+#'   \code{q_r} and/or \code{q_m}, and a warning says so.
 #' @return An object of class \code{mmpp_ddl}: a list of design data frames, one per model component,
 #'   each holding the covariates its formula can use.
 #'   \describe{
 #'     \item{\code{lambda}}{Detection rate: one row per cell and period.}
 #'     \item{\code{q_r}}{Residency (rate of leaving a cell): one row per cell, or per cell and period
 #'       when expanded by \code{dynamic_q}.}
-#'     \item{\code{q_m}}{Movement: one row per possible move between neighbouring cells (columns
+#'     \item{\code{q_m}}{Movement: one row per possible move between neighboring cells (columns
 #'       \code{from_cellx}/\code{cellx} and \code{from_}-prefixed covariates for the cell moved from),
 #'       or per move and period when expanded by \code{dynamic_q}.}
 #'     \item{\code{quad_pts}}{Times and periods of the quadrature points (\code{NULL} without
 #'       sighting data).}
 #'   }
+#' @seealso \code{\link{process_data}}, \code{\link{get_periods}}, \code{\link{mmpp_control}},
+#'   \code{\link{fit_mmpp}}
+#' @examples
+#' library(terra)
+#' # a 4 x 4 grid with one static covariate
+#' grid <- rast(nrows = 4, ncols = 4, xmin = 0, xmax = 4, ymin = 0, ymax = 4)
+#' depth <- setValues(grid, 1:16)
+#' names(depth) <- "depth"
+#'
+#' t0 <- as.POSIXct("2025-01-01", tz = "UTC")
+#' sightings <- data.frame(
+#'   id = c(1, 1, 1, 2, 2),
+#'   timestamp = t0 + c(3, 40, 95, 10, 70) * 86400,
+#'   cell = c(1, 2, 6, 9, 5)            # terra cell numbers of 'grid'
+#' )
+#' proc <- process_data(sightings, cell_name = "cell", aug_timestamp = "1 month")
+#' get_periods(proc)                    # 4 periods (January to April)
+#'
+#' # a covariate that changes by month only, and one that changes by month and cell
+#' effort <- data.frame(period = 1:4, effort = c(10, 25, 40, 15))
+#' sst <- c(setValues(grid, rnorm(16, 10)), setValues(grid, rnorm(16, 11)),
+#'          setValues(grid, rnorm(16, 13)), setValues(grid, rnorm(16, 12)))
+#'
+#' ddl <- make_design_data(proc, depth, dynamic_q = TRUE,
+#'                         time_covs = list(effort = effort, sst = sst))
+#' ddl
+#' head(ddl$lambda)
 #' @importFrom terra compareGeom nlyr values
 #' @export
 make_design_data <- function(
@@ -119,6 +242,10 @@ make_design_data <- function(
   if (inherits(cell_data, "SpatRaster")) {
     q_list <- make_q_data_rast(cell_data, directions = directions, rast_mask = rast_mask)
   } else if (inherits(cell_data, "sf")) {
+    if (!is.null(cell_name) && !cell_name %in% names(cell_data)) {
+      stop("'cell_data' must have an id column named '", cell_name, "' (the 'cell_name' given ",
+           "to process_data()) holding the polygon ids used in the sighting data.", call. = FALSE)
+    }
     q_list <- make_q_data_sf(cell_data, cell_name)
   } else {
     stop("'cell_data' must be a 'SpatRaster' or 'sf' object.")
@@ -132,8 +259,35 @@ make_design_data <- function(
   if (have_sight_data) {
     avail_cells <- q_r_base$cell
     if (!all(obs_cells %in% avail_cells)) {
-      stop("There are observed cells in the sighting data not in the cell data!")
+      bad <- obs_cells[!obs_cells %in% avail_cells]
+      hint <- if (inherits(cell_data, "SpatRaster")) {
+        nc <- terra::ncell(cell_data)
+        if (is.numeric(bad) && all(bad >= 1 & bad <= nc & bad == round(bad))) {
+          "Those cells were removed by 'rast_mask', so the animals could not have been there."
+        } else {
+          paste0("For a SpatRaster, the sighting cell must be a terra cell number between 1 and ",
+                 nc, " (terra::cellFromXY() converts coordinates).")
+        }
+      } else {
+        paste0("Their ids are not in the '", cell_name, "' column of 'cell_data'.")
+      }
+      stop("There are observed cells in the sighting data not in the cell data ",
+           "(", length(bad), " cell(s); first: ", bad[1L], "). ", hint, call. = FALSE)
     }
+  }
+  cov_cols <- setdiff(names(q_r_base), c("cell", "cellx", "x", "y"))
+  na_cov <- cov_cols[vapply(cov_cols, \(v) anyNA(q_r_base[[v]]), logical(1L))]
+  if (length(na_cov)) {
+    v <- na_cov[1L]
+    first_cell <- q_r_base$cell[is.na(q_r_base[[v]])][1L]
+    stop("'cell_data' covariate '", v, "' is missing (NA) in ", sum(is.na(q_r_base[[v]])),
+         " cell(s) of the model (first: cell ", first_cell, "). ",
+         if (inherits(cell_data, "SpatRaster")) {
+           "Remove those cells with 'rast_mask' (cells where the mask is NA are dropped), "
+         } else {
+           "Remove those polygons from 'cell_data', "
+         },
+         "or fill in the values.", call. = FALSE)
   }
 
   # Expand lambda_data directly without slow many-to-many join (ordered by period, cellx)
@@ -189,7 +343,8 @@ make_design_data <- function(
   # Attach optional spatial, temporal and spatio-temporal covariates
   if (!is.null(time_covs)) {
     tc <- prepare_time_covs(time_covs, cell_data, q_r_base, np,
-                            existing = unique(c(names(q_r_base), "period")))
+                            existing = unique(c(names(q_r_base), paste0("from_", names(q_r_base)),
+                                                names(q_m_base), names(lambda_data), "period")))
     lambda_data <- merge_time_covs(lambda_data, tc, edges = FALSE)
     q_r_data <- merge_time_covs(q_r_data, tc, edges = FALSE)
     q_m_data <- merge_time_covs(q_m_data, tc, edges = TRUE)
@@ -260,7 +415,9 @@ prepare_time_covs <- function(time_covs, cell_data, q_r_base, np, existing = cha
     clash <- intersect(nms, c(existing, seen))
     if (length(clash)) {
       stop("'time_covs' ", what, ": covariate name(s) ", paste0("'", clash, "'", collapse = ", "),
-           " already used (in 'cell_data' or another 'time_covs' component).", call. = FALSE)
+           " already used (by 'cell_data', by another 'time_covs' component, or by a column that ",
+           "make_design_data() adds itself, such as 'cell', 'x', 'y', 'timestamp', 'obs' or 'fix'). ",
+           "Rename the column.", call. = FALSE)
     }
     if (anyDuplicated(nms)) stop("'time_covs' ", what, ": duplicated covariate names.", call. = FALSE)
     seen <<- c(seen, nms)
@@ -291,6 +448,12 @@ prepare_time_covs <- function(time_covs, cell_data, q_r_base, np, existing = cha
              " (one per period).", call. = FALSE)
       }
       vals <- terra::values(x, mat = TRUE)[valid_cells, , drop = FALSE]
+      if (anyNA(vals)) {
+        bad <- which(is.na(vals), arr.ind = TRUE)[1L, ]
+        stop("SpatRaster 'time_covs", what, "' has missing (NA) values in cells that are part of the ",
+             "model (first: cell ", valid_cells[bad[1L]], " in layer/period ", bad[2L], "). Fill them in, ",
+             "or remove those cells from the model with 'rast_mask'.", call. = FALSE)
+      }
       add_names(cov_name, what)
       out$spatemp[[cov_name]] <- as.vector(vals)         # column-major: cells within periods
 
@@ -311,15 +474,39 @@ prepare_time_covs <- function(time_covs, cell_data, q_r_base, np, existing = cha
       if (!length(cov_cols)) next
       add_names(cov_cols, what)
       tab <- if (has_cell) "spatemp" else "temporal"
+      # 'period' must hold period numbers 1, 2, ..., np (see get_periods()), not dates
+      per <- x$period
+      if (!is.numeric(per) || anyNA(per) || any(per != round(per))) {
+        stop("data.frame 'time_covs", what, "': 'period' must contain whole period numbers ",
+             "(1, 2, ..., ", np, "), not dates or labels. Use get_periods(sighting_data) to see which ",
+             "dates each period number covers.", call. = FALSE)
+      }
+      x$period <- as.integer(per)
       if (has_cell) {
         x$cellx <- match(x$cell, valid_cells)
         if (anyNA(x$cellx)) {
-          stop("data.frame 'time_covs", what, "' has ", sum(is.na(x$cellx)),
-               " row(s) for cells that are not in 'cell_data' (or are masked out).", call. = FALSE)
+          # cells of a raster grid that 'rast_mask' removed from the model are ignored; anything else
+          # is an error
+          in_grid <- if (inherits(cell_data, "SpatRaster")) {
+            is.numeric(x$cell) & x$cell %in% seq_len(terra::ncell(cell_data))
+          } else {
+            rep(FALSE, nrow(x))
+          }
+          bad <- is.na(x$cellx) & !in_grid
+          if (any(bad)) {
+            stop("data.frame 'time_covs", what, "' has ", sum(bad), " row(s) whose 'cell' is not a cell ",
+                 "of 'cell_data' (first: ", format(x$cell[which(bad)[1L]]), "). ",
+                 if (inherits(cell_data, "SpatRaster")) {
+                   paste0("For a SpatRaster, 'cell' must be a raster cell number between 1 and ",
+                          terra::ncell(cell_data), ".")
+                 } else {
+                   "For an sf 'cell_data', 'cell' must be one of the polygon ids used in the sighting data."
+                 }, call. = FALSE)
+          }
+          x <- x[!is.na(x$cellx), , drop = FALSE]
         }
         x$cell <- NULL
       }
-      x$period <- as.integer(x$period)
       keys <- c(if (has_cell) "cellx", "period")
       if (anyDuplicated(x[, keys, drop = FALSE])) {
         stop("data.frame 'time_covs", what, "' has duplicated ", paste(keys, collapse = "/"), " rows.",
@@ -335,6 +522,15 @@ prepare_time_covs <- function(time_covs, cell_data, q_r_base, np, existing = cha
              paste(keys, collapse = " x "), " (first missing: ",
              paste(names(ex), unlist(lapply(ex, as.character)), sep = " = ", collapse = ", "), ").",
              call. = FALSE)
+      }
+      x <- x[x$period %in% seq_len(np), , drop = FALSE]        # rows for other periods are ignored
+      for (cc in cov_cols) {
+        if (anyNA(x[[cc]])) {
+          i <- which(is.na(x[[cc]]))[1L]
+          stop("data.frame 'time_covs", what, "': covariate '", cc, "' has missing (NA) values (first: ",
+               if (has_cell) paste0("cell ", valid_cells[x$cellx[i]], ", "), "period ", x$period[i],
+               "). Every cell and period in the model needs a value.", call. = FALSE)
+        }
       }
       out[[tab]] <- dplyr::left_join(out[[tab]], x[, c(keys, cov_cols), drop = FALSE], by = keys)
 

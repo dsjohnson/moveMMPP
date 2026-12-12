@@ -1,8 +1,14 @@
 #' @title Define specifics for model structure and fitting control
+#' @description \code{mmpp_model} specifies one model component: its formula and the link
+#'   function relating the formula to a rate. \code{mmpp_control} combines the three components,
+#'   detection (\code{lambda}), residency (\code{q_r}) and movement (\code{q_m}), with options for
+#'   the form of the rate matrix. A formula may use any column of the matching design data frame
+#'   from \code{\link{make_design_data}}: covariates from \code{cell_data} and \code{time_covs},
+#'   the cell coordinates \code{x} and \code{y}, and, in \code{q_m}, the \code{from_} versions.
 #' @name arg_funs
 #' @aliases mmpp_model
 #' @aliases mmpp_control
-#' @param form Model formula for MMPP model components (residency, movement, and detection).
+#' @param form One-sided model formula for the component, e.g. \code{~ 1 + depth + sst}.
 #' @param link A link function for the model component. One of `"soft_plus"`, `"log"`, or
 #'   `"logit"` (and `"logistic"` is set automatically for `q_m` when `struc = "logistic"`).
 #' @param a Scale parameter for the `"soft_plus"` link function. Ignored for `link = "log"` or
@@ -22,6 +28,16 @@
 #'   2023)? Ignored (set to `FALSE`) when `struc` is `"add"` or `"logistic"`.
 #' @param clip Non-negative upper cap on cell exit rates \eqn{-Q_{ii}}. `0` (default) disables
 #'   clipping. Not applied when `link_r = "logit"` under `struc = "mult"` or `"logistic"`.
+#' @return \code{mmpp_model}: a list of class \code{"mmpp_mod"}. \code{mmpp_control}: a list
+#'   of class \code{"mmpp_cont"}, to pass as \code{model_parameters} to \code{\link{fit_mmpp}}
+#'   or \code{\link{make_sim_dm}}.
+#' @examples
+#' mp <- mmpp_control(
+#'   lambda = mmpp_model(~ 1 + effort, link = "log"),
+#'   q_r = mmpp_model(~ 1 + depth, link = "log"),
+#'   q_m = mmpp_model(~ depth + sst, link = "log")
+#' )
+#' mp
 #' @references Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization
 #'   approximation enriches continuous-time discrete-space models for animal movement.
 #'   The Annals of Applied Statistics, 17:740-760.

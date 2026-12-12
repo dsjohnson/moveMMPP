@@ -12,13 +12,14 @@ sim_mmpp(
   L,
   start_loc = NULL,
   period_breaks = NULL,
-  start_time = Sys.time()
+  start_time = Sys.time(),
+  time_unit = "days"
 )
 }
 \arguments{
-\item{n}{Number of independent simulations.}
+\item{n}{Number of animals (independent simulations).}
 
-\item{max_time}{Maximum simulation duration (in days).}
+\item{max_time}{Maximum simulation duration, in \code{time_unit}.}
 
 \item{min_obs}{Stop early once at least \code{min_obs} detections have occurred (set to
 \code{Inf} to simulate for the full \code{max_time}).}
@@ -29,18 +30,47 @@ matrices (one per period) for time-inhomogeneous simulation.}
 \item{L}{A detection rate vector of length \code{ns}, or an \code{ns x np} matrix (one
 column per period) for time-inhomogeneous simulation.}
 
-\item{start_loc}{Starting cell index (\code{1..ns}). If \code{NULL}, sampled from the
+\item{start_loc}{Starting cell, as a row index \code{1..ns} of \code{Q} (a \code{cellx}
+value, not a raster cell number). If \code{NULL}, sampled from the
 limiting distribution implied by \code{Q} (period 1 if time-varying).}
 
-\item{period_breaks}{Optional numeric vector of period transition times (in days, length
+\item{period_breaks}{Optional numeric vector of period transition times (in \code{time_unit}, length
 \code{np - 1}, strictly inside \code{(0, max_time)}) when simulating time-inhomogeneous
 models. Defaults to equal-length periods over \code{[0, max_time]}.}
 
 \item{start_time}{Origin \code{POSIXct} timestamp for simulated observations. Defaults to
 \code{Sys.time()}.}
+
+\item{time_unit}{The time unit of the rates in \code{Q} and \code{L} and of \code{max_time}
+and \code{period_breaks}: one of \code{"secs"}, \code{"mins"}, \code{"hours"},
+\code{"days"} (default) or \code{"weeks"}. For example, with \code{time_unit = "hours"} a
+detection rate of \code{0.5} means one sighting every two hours on average, and
+\code{max_time = 48} simulates two days. The unit is stored as the \code{"time_unit"}
+attribute of \code{obs}, and \code{\link{process_data}} uses it when its own
+\code{time_unit} is not given, so a model fitted to the simulated data estimates rates in
+the same unit as \code{Q} and \code{L}.}
+}
+\value{
+A list of two data frames:
+\describe{
+\item{\code{obs}}{the sightings, with columns \code{id} (animal 1, ..., \code{n}),
+\code{timestamp} (\code{POSIXct}) and \code{cell} (row index of \code{Q}), ready for
+\code{process_data(sim$obs, cell_name = "cell")}. If the design data came from a masked
+raster or from \code{sf} polygons, first convert \code{cell} to cell numbers or ids with
+\code{ddl$q_r$cell[sim$obs$cell]} (for static \code{q_r}). Its \code{"time_unit"}
+attribute records \code{time_unit}.}
+\item{\code{path}}{the true track: \code{id}, the \code{timestamp} of the start and of each
+move, and \code{loc}, the cell entered (row index of \code{Q}).}
+}
 }
 \description{
-Simulate a Markov Modulated Poisson Process
+Simulates animals moving among cells according to \code{Q} and being sighted
+according to \code{L} (last of three simulation steps, see \code{\link{make_sim_dm}}).
+\code{Q} and \code{L} are rates per \code{time_unit} (per day by default), and
+\code{max_time} and \code{period_breaks} are in that unit too.
+}
+\seealso{
+\code{\link{make_sim_dm}}, \code{\link{make_sim_par}}
 }
 \author{
 Devin S. Johnson, Brett T. McClintock

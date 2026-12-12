@@ -7,12 +7,19 @@
 get_betas(par, V = NULL, data_list)
 }
 \arguments{
-\item{par}{Model estimated parameters}
+\item{par}{Model estimated parameters (e.g. \code{fit$par}).}
 
 \item{V}{Optional variance-covariance matrix for the parameters. If none is given, no
 standard errors will be provided.}
 
 \item{data_list}{The \code{data_list} from a fitted model object.}
+}
+\value{
+A list with elements \code{lambda}, \code{q_r} and \code{q_m}, each a data frame
+with columns \code{parameter} (model-matrix column name) and \code{est}, plus
+\code{se_beta}, \code{z} and \code{p_value} (Wald test) when \code{V} is given; \code{NULL}
+for a component with no coefficients. \code{\link{fit_mmpp}} stores this as
+\code{fit$results}.
 }
 \description{
 Takes fitted model parameters and produces a summary of the beta estimates.

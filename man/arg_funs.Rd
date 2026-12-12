@@ -18,7 +18,7 @@ mmpp_control(
 )
 }
 \arguments{
-\item{form}{Model formula for MMPP model components (residency, movement, and detection).}
+\item{form}{One-sided model formula for the component, e.g. \code{~ 1 + depth + sst}.}
 
 \item{link}{A link function for the model component. One of \code{"soft_plus"}, \code{"log"}, or
 \code{"logit"} (and \code{"logistic"} is set automatically for \code{q_m} when \code{struc = "logistic"}).}
@@ -49,8 +49,26 @@ movement (\eqn{q_{ij} = q_r(i) \pi_m(i,j)}), \code{"add"} for additive rates
 \item{clip}{Non-negative upper cap on cell exit rates \eqn{-Q_{ii}}. \code{0} (default) disables
 clipping. Not applied when \code{link_r = "logit"} under \code{struc = "mult"} or \code{"logistic"}.}
 }
+\value{
+\code{mmpp_model}: a list of class \code{"mmpp_mod"}. \code{mmpp_control}: a list
+of class \code{"mmpp_cont"}, to pass as \code{model_parameters} to \code{\link{fit_mmpp}}
+or \code{\link{make_sim_dm}}.
+}
 \description{
-Define specifics for model structure and fitting control
+\code{mmpp_model} specifies one model component: its formula and the link
+function relating the formula to a rate. \code{mmpp_control} combines the three components,
+detection (\code{lambda}), residency (\code{q_r}) and movement (\code{q_m}), with options for
+the form of the rate matrix. A formula may use any column of the matching design data frame
+from \code{\link{make_design_data}}: covariates from \code{cell_data} and \code{time_covs},
+the cell coordinates \code{x} and \code{y}, and, in \code{q_m}, the \code{from_} versions.
+}
+\examples{
+mp <- mmpp_control(
+  lambda = mmpp_model(~ 1 + effort, link = "log"),
+  q_r = mmpp_model(~ 1 + depth, link = "log"),
+  q_m = mmpp_model(~ depth + sst, link = "log")
+)
+mp
 }
 \references{
 Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization

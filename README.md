@@ -70,6 +70,23 @@ pred <- predict_mmpp(fit, proc, aux_timestamp = aux, nthreads = 2)
 plot(pred, id = 1, bg = get_lim_ud(fit))
 ```
 
+### Time units
+
+Every rate in a model (detection rates, movement rates, `get_Q()`, residence times) is *per time unit*. For real data the unit is chosen in `process_data(..., time_unit = )` and defaults to `"days"`. For simulations it is `sim_mmpp(..., time_unit = )`, also `"days"` by default: `Q`, `L`, `max_time` and `period_breaks` are all read in that unit. Allowed units are `"secs"`, `"mins"`, `"hours"`, `"days"` and `"weeks"`.
+
+The unit only changes the scale on which rates are reported (2.4 per day = 0.1 per hour). It is recorded at each step and checked so that steps cannot be mixed by mistake:
+
+- `sim_mmpp()` stores its unit on `sim$obs`, and `process_data()` uses it when `time_unit` is not given. It warns if you ask for a different one.
+- `fit_mmpp()` stores the unit in the fit (`fit$data_list$time_unit`), and `print(fit)` shows it.
+- `predict_mmpp()` stops if its `data` were processed with a different unit from the fit.
+- `AIC()` warns when the models compared were fitted with different units.
+
+```r
+sim_h <- sim_mmpp(n = 8, max_time = 24 * 60, Q = Q_per_hour, L = L_per_hour,
+                  time_unit = "hours")
+proc_h <- process_data(sim_h$obs, cell_name = "cell")   # time_unit "hours" inherited
+```
+
 ## Time-Varying `Q` and `L`
 
 To allow both detection (`lambda`) and movement (`q_r`, `q_m`) rates to vary across time periods, pass `dynamic_q = TRUE` (or `"q_r"` / `"q_m"`) and period-indexed covariates (`time_covs`) to `make_design_data()`:
@@ -137,12 +154,61 @@ mp_mix <- mmpp_control(
 fit_mix <- fit_mmpp(proc, ddl_mix, model_parameters = mp_mix, nthreads = 2)
 ```
 
-`make_design_data()` returns a list of design data frames, one per model component, holding the covariates its formula can use: `lambda` (detection rate) has one row per cell and period; `q_r` (residency, i.e. the rate of leaving a cell) has one row per cell; and `q_m` (movement, i.e. which neighbouring cell is moved to) has one row per possible move between neighbouring cells. Each covariate in `cell_data` or `time_covs` becomes a column of these data frames.
+`make_design_data()` returns a list of design data frames, one per model component, holding the covariates its formula can use: `lambda` (detection rate) has one row per cell and period; `q_r` (residency, i.e. the rate of leaving a cell) has one row per cell; and `q_m` (movement, i.e. which neighboring cell is moved to) has one row per possible move between neighboring cells. Each covariate in `cell_data` or `time_covs` becomes a column of these data frames.
 
 Because each row of `q_m` is a move from one cell to another, each covariate is added to `q_m` twice: once with its own name, giving its value in the cell moved *to*, and once with the prefix `from_`, giving its value in the cell moved *from* (e.g. `sst` and `from_sst`). Habitat layers in `cell_data` are handled the same way. Note that an origin-cell covariate is not identified when the movement rate is row-normalised with a log link (`struc = "mult"`, `norm = TRUE`, the defaults): the rate is `exp(eta_ij) / sum_j exp(eta_ij)`, so any `q_m` term that is constant across the moves out of a cell — every `from_` column, and any purely temporal covariate — cancels exactly. `fit_mmpp()` drops such terms with a warning naming them. Use `norm = FALSE`, `struc = "add"`, or the `soft_plus` link for `q_m` if you want them estimated.
 
 Covariates in `cell_data` are added to all three data frames. Covariates in `time_covs` need a row for each period, which `lambda` always has but `q_r` and `q_m` have only when `dynamic_q` repeats their rows for each period (`TRUE` for both, or `"q_r"` / `"q_m"` for one). Otherwise these covariates are left out of `q_r` and/or `q_m`, and a warning says so.
 
-A `data.frame` component must cover every period and, if it has `cell`, every cell of `cell_data` (not just the cells with sightings, since `q_r` spans all of them). Covariate names must not repeat those of `cell_data`.
+### Building `time_covs`, step by step
+
+The snippets in this section are a template: names such as `sightings`, `cell_data`, `sst_jan` or `my_front_distance()` stand for your own data.
+
+**1. Find out what the periods are.** A *period* is a block of time within which every covariate has a single value. Periods are created by `process_data(..., aug_timestamp = )`: either a step such as `"1 month"` or `"15 days"`, or a vector of dates at which one period ends and the next begins. They are numbered 1, 2, 3, ... in time order, starting with the period that contains the first sighting in the data (of any animal) and ending with the one that contains the last sighting. A sighting belongs to the period it falls in (one exactly on a boundary belongs to the earlier period). `get_periods()` lists them:
+
+```r
+proc <- process_data(sightings, cell_name = "cell", aug_timestamp = "1 month")
+get_periods(proc)
+#>   period      start        end n_sightings
+#> 1      1 2025-01-01 2025-02-01           2
+#> 2      2 2025-02-01 2025-03-01           1
+#> 3      3 2025-03-01 2025-04-01           1
+#> 4      4 2025-04-01 2025-05-01           1
+np <- nrow(get_periods(proc))   # number of periods, here 4
+```
+
+The covariate value you supply for period 2 is the value used for all of February in this example. Without `aug_timestamp` there is only one period, and `time_covs` cannot be used.
+
+**2. Find out what the cells are** (only for covariates that vary over space). If `cell_data` is a `SpatRaster`, a cell is identified by its `terra` cell number: 1, 2, 3, ... along the top row from left to right, then along the second row, and so on, up to `terra::ncell(cell_data)` at the bottom right. This is the same number as in the `cell` column of the sighting data, and `terra::cellFromXY(cell_data, xy)` gives the number for a coordinate. If `cell_data` is an `sf` polygon object, a cell is identified by its value in the id column (the column named by `cell_name` in `process_data()`).
+
+**3. Build one object per kind of covariate.**
+
+*A covariate that changes over time but is the same everywhere* (a seasonal index, monthly survey effort): a `data.frame` with a `period` column holding 1 to `np` and one column per covariate, so `np` rows.
+
+```r
+effort <- data.frame(period = 1:4, effort = c(10, 25, 40, 15))
+```
+
+*A covariate that changes over time and space, from rasters* (monthly SST maps): a `SpatRaster` with exactly `np` layers, layer *k* holding period *k*, on the same grid as `cell_data`. Stack single-month rasters with `c()` and name it in the list:
+
+```r
+sst_stack <- c(sst_jan, sst_feb, sst_mar, sst_apr)   # 4 layers, one per period
+```
+
+*A covariate that changes over time and space, from a table*: a `data.frame` with columns `cell`, `period` and one column per covariate, with one row for every combination of cell and period (`terra::ncell(cell_data) * np` rows for a grid, `nrow(cell_data) * np` for polygons). The rows can be in any order; they are matched on `cell` and `period`.
+
+```r
+front <- expand.grid(cell = 1:terra::ncell(cell_data), period = 1:np)
+front$front_dist <- my_front_distance(front$cell, front$period)   # one value per row
+```
+
+**4. Pass them together** as a named list, with `dynamic_q = TRUE` if they are to be used in `q_r` or `q_m`:
+
+```r
+ddl <- make_design_data(proc, cell_data, dynamic_q = TRUE,
+                        time_covs = list(effort = effort, sst = sst_stack, front = front))
+```
+
+Some rules apply to all three forms. Every period, and every cell of the model, needs a value: a missing row or an `NA` is an error that names the first one missing. Rows for cells removed with `rast_mask`, and rows for periods after `np`, are allowed and ignored. Covariates may be numeric, or character/factor for categorical ones. A covariate name may not repeat a `cell_data` layer, another covariate, or a column `make_design_data()` adds itself (`cell`, `cellx`, `x`, `y`, `period`, `timestamp`, `obs`, `fix`, or anything starting with `from_`). `?make_design_data` has the full details.
 
 See `vignette("moveMMPP-intro", package = "moveMMPP")` for a complete walkthrough including multi-period simulation, model comparison, and visualization.

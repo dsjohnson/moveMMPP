@@ -30,16 +30,19 @@ fit_mmpp(
 
 \item{model_parameters}{Model specification from \code{\link{mmpp_control}}.}
 
-\item{pen_fun}{Optional log-prior penalty function of \code{par}.}
+\item{pen_fun}{Optional function of the parameter vector \code{par} returning a log-prior
+(penalty) value; the function minimised is then -2 log-likelihood - 2 \code{pen_fun(par)}.}
 
 \item{hessian}{Logical. Calculate Hessian and parameter variance-covariance matrix?}
 
 \item{start}{Optional named list of starting values
-\code{list(beta_l = ..., beta_q_r = ..., beta_q_m = ...)}.}
+\code{list(beta_l = ..., beta_q_r = ..., beta_q_m = ...)}, each in the order of the columns
+of the model matrix (as in \code{fit$results}); omitted components start at 0.}
 
 \item{method}{Optimization method passed to \code{\link[optimx]{optimr}}.}
 
-\item{fit}{Logical. Should the likelihood be optimized?}
+\item{fit}{Logical. Should the likelihood be optimized? With \code{FALSE} the model is only
+set up and evaluated at \code{start}, e.g. to check a model or obtain \code{data_list}.}
 
 \item{eq_prec}{Precision of the uniformization matrix exponential approximation. Defaults to
 \code{1.0e-8}.}
@@ -72,13 +75,78 @@ evaluation run for hours. Optimizer trial points exceeding the cap are rejected 
 
 \item{...}{Additional arguments passed to \code{\link[optimx]{optimr}}.}
 }
+\value{
+An object of class \code{"mmpp_fit"}: a list with
+\describe{
+\item{\code{par}}{estimated coefficients (all components, in the order \code{lambda},
+\code{q_r}, \code{q_m});}
+\item{\code{vcov}}{their variance-covariance matrix (\code{NULL} if
+\code{hessian = FALSE});}
+\item{\code{log_lik}, \code{aic}}{maximised log-likelihood and AIC;}
+\item{\code{hessian}}{Hessian of the negative log-likelihood (or \code{NULL});}
+\item{\code{results}}{list of coefficient tables \code{lambda}, \code{q_r}, \code{q_m}
+(see \code{\link{get_betas}});}
+\item{\code{opt}, \code{start}}{the optimiser output and the starting values;}
+\item{\code{data_list}}{everything needed to evaluate the likelihood (used by
+\code{\link{get_Q}}, \code{\link{predict_mmpp}}, \code{\link{mmpp_ll}}, ...);}
+\item{\code{id_info}, \code{pen_fun}, \code{model_parameters}}{bookkeeping.}
+}
+Use \code{summary()}, \code{coef()}, \code{confint()}, \code{AIC()} and \code{plot()} on it
+(see \code{\link{mmpp_fit_methods}}).
+}
 \description{
-Fit MMPP movement model to resight data
+Estimates the coefficients of the detection (\code{lambda}), residency
+(\code{q_r}) and movement (\code{q_m}) models specified in \code{model_parameters} by
+maximum likelihood.
+}
+\details{
+The model treats each animal as moving among the cells of \code{ddl} as a
+continuous-time Markov chain with rate matrix \eqn{Q} (built from \code{q_r} and
+\code{q_m}), and being sighted in its current cell at rate \eqn{\lambda}. Rates are per
+\code{time_unit} of \code{\link{process_data}} (per day by default). The unit is stored
+in the fit as \code{data_list$time_unit}, shown by \code{print()}, and checked by
+\code{\link{predict_mmpp}}.
+
+Columns of a model matrix that are constant (other than the \code{lambda} and \code{q_r}
+intercepts) cannot be estimated and are dropped. For \code{q_m} under the default
+row-normalised log-link movement model (\code{struc = "mult"}, \code{norm = TRUE}), any term
+that is constant across the moves out of each cell (e.g. a \code{from_} covariate or a purely
+temporal covariate) cancels and is dropped with a warning naming it.
+}
+\examples{
+\donttest{
+library(terra)
+grid <- rast(nrows = 4, ncols = 4, xmin = 0, xmax = 4, ymin = 0, ymax = 4)
+set.seed(1)
+hab <- setValues(grid, rnorm(16))
+names(hab) <- "hab"
+mp <- mmpp_control(
+  lambda = mmpp_model(~ 1, link = "log"),
+  q_r = mmpp_model(~ 1 + hab, link = "log"),
+  q_m = mmpp_model(~ hab, link = "log")
+)
+# simulate sightings of 3 animals
+sp <- make_sim_par(make_sim_dm(make_design_data(cell_data = hab), mp),
+                   list(beta_l = -1, beta_q_r = c(-1, 0.2), beta_q_m = 0.3))
+sim <- sim_mmpp(n = 3, max_time = 30, min_obs = 10, Q = sp$Q, L = sp$L,
+                start_time = as.POSIXct("2025-01-01", tz = "UTC"))
+# fit
+proc <- process_data(sim$obs, cell_name = "cell")
+ddl <- make_design_data(proc, hab)
+fit <- fit_mmpp(proc, ddl, model_parameters = mp)
+summary(fit)
+get_lim_ud(fit)
+}
 }
 \references{
 Hewitt, J., Gelfand, A. E., & Schick, R. S. (2023). Time-discretization
 approximation enriches continuous-time discrete-space models for animal movement.
 The Annals of Applied Statistics, 17:740-760.
+}
+\seealso{
+\code{\link{process_data}}, \code{\link{make_design_data}},
+\code{\link{mmpp_control}}, \code{\link{mmpp_fit_methods}}, \code{\link{predict_mmpp}},
+\code{\link{get_lim_ud}}
 }
 \author{
 Devin S. Johnson, Brett T. McClintock

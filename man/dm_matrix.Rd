@@ -21,10 +21,18 @@ dm_q_cell(formula, ddl)
 
 \item{ddl}{Design data list produced by \code{\link{make_design_data}}.}
 }
+\value{
+A list holding one model matrix: \code{X_l} (\code{dm_lambda}; rows of
+\code{ddl$lambda}), \code{X_q_r} (\code{dm_q_r}; rows of \code{ddl$q_r}), \code{X_q_m}
+(\code{dm_q_m}; rows of \code{ddl$q_m}) or \code{X_q_m_cell} (\code{dm_q_cell}: the
+\code{q_m} formula evaluated per cell, rows of \code{ddl$q_r}, used when
+\code{struc = "logistic"}).
+}
 \description{
 Create design matrices for movement and resight models
 }
 \details{
 These helpers construct model matrices while dropping unidentifiable constant
-columns.
+columns. They are used internally by \code{\link{fit_mmpp}} and \code{\link{make_sim_dm}},
+and are exported mainly to inspect the columns a formula produces.
 }

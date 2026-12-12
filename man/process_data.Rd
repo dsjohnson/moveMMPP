@@ -4,23 +4,94 @@
 \alias{process_data}
 \title{Process MMPP movement detection data for model fitting}
 \usage{
-process_data(data, cell_name = NULL, aug_timestamp = NULL, time_unit = "days")
+process_data(data, cell_name = NULL, aug_timestamp = NULL, time_unit = NULL)
 }
 \arguments{
-\item{data}{Detection data. Must contain columns \code{timestamp} and the column named by
-\code{cell_name} to indicate time and place of detection, plus \code{id} to indicate
-different individuals.}
+\item{data}{Detection data: a \code{data.frame} (or tibble) with one row per sighting and
+these columns:
+\itemize{
+\item \code{id}: which animal was seen (any type; e.g. a number or a tag name);
+\item \code{timestamp}: when it was seen, as a date-time (\code{POSIXct}). Convert
+text or \code{Date} values first, e.g. with \code{as.POSIXct(x, tz = "UTC")};
+\item the column named by \code{cell_name}: where it was seen, i.e. the cell of
+\code{cell_data} (see \code{\link{make_design_data}}). For a \code{SpatRaster} this is
+the \pkg{terra} cell number (\code{terra::cellFromXY(cell_data, xy)} converts
+coordinates); for \code{sf} polygons it is the polygon id.
+}
+Missing values are not allowed in these columns. Other columns are ignored. Animals with
+only one sighting are removed with a warning.}
 
-\item{cell_name}{Character. The column name in the data representing the discrete spatial
-cells on which the animal moves.}
+\item{cell_name}{Character. The name of the column of \code{data} holding the cell of each
+sighting. When \code{cell_data} is an \code{sf} object, its id column must have the same
+name.}
 
-\item{aug_timestamp}{Augmented times for modeling temporally dynamic movement or detection.
-Can be either a \code{POSIXct} vector of period boundaries or a character string accepted
-by \code{seq.POSIXt(by = ...)} (e.g., \code{"1 year"}, \code{"1 month"}).}
+\item{aug_timestamp}{Optional. Splits time into periods, so that covariates and rates can
+change from one period to the next. Either a step accepted by \code{seq.POSIXt(by = )},
+e.g. \code{"1 month"} or \code{"15 days"}, or a \code{POSIXct} vector of the dates at which
+one period ends and the next begins. \code{NULL} (default) gives a single period. See
+\emph{Details}.}
 
-\item{time_unit}{Time unit for elapsed time differences \code{delta} (passed to
-\code{units<-}). Defaults to \code{"days"}.}
+\item{time_unit}{Unit in which the elapsed-time columns (\code{time}, \code{elapse},
+\code{delta}) are expressed, and therefore the time unit of every rate the fitted model
+reports (detection rates, movement rates, \code{\link{get_Q}}, residence times): one of
+\code{"secs"}, \code{"mins"}, \code{"hours"}, \code{"days"} or \code{"weeks"}. The choice
+does not change the fitted model, only the scale on which rates are reported (a rate of
+2.4 per day is 0.1 per hour), but it is recorded and checked later:
+\code{\link{predict_mmpp}} stops if its \code{data} were processed with a different unit
+from the data used in \code{\link{fit_mmpp}}. If \code{NULL} (default), the
+\code{"time_unit"} attribute of \code{data} is used when there is one (data simulated by
+\code{\link{sim_mmpp}} carry it), and \code{"days"} otherwise.}
+}
+\value{
+A tibble, sorted by animal and time, with one row per sighting plus the inserted
+period-boundary rows, and columns
+\describe{
+\item{\code{id}, \code{timestamp}}{as in \code{data};}
+\item{\code{period}}{period number of the row;}
+\item{\code{cell}}{the cell (renamed from \code{cell_name}); \code{NA} for inserted
+period-boundary rows;}
+\item{\code{quad}}{1 for inserted rows and for the very first and last time in the data,
+0 otherwise;}
+\item{\code{idx}}{animal index 1, 2, ...;}
+\item{\code{time}}{time since the first sighting in the data, in \code{time_unit};}
+\item{\code{elapse}}{time since the animal's first sighting;}
+\item{\code{delta}}{time since the animal's previous row (\code{NA} on its first row).}
+}
+Attributes record \code{cell_name}, \code{time_unit} and the period boundaries
+(\code{aug_times}). Pass the result unchanged to \code{\link{make_design_data}} and
+\code{\link{fit_mmpp}}.
 }
 \description{
-Process MMPP movement detection data for model fitting
+Checks and sorts the sighting data, assigns each sighting to a time period, and
+adds the bookkeeping columns that \code{\link{make_design_data}} and \code{\link{fit_mmpp}}
+need. This is the first step of every analysis.
+}
+\details{
+\strong{Periods.} With a step such as \code{"1 month"}, period boundaries are placed
+every month from the start of the month of the first sighting to the end of the month of the
+last sighting (calendar-aligned with \code{lubridate::floor_date}/\code{ceiling_date}). With a
+vector of dates, the boundaries are the dates that fall between the first and last sighting.
+Periods are numbered 1, 2, ... in time order; period 1 contains the first sighting in the
+data (of any animal). A sighting exactly on a boundary belongs to the earlier period.
+\code{\link{get_periods}} lists the periods and their dates; this numbering is the one used
+by \code{time_covs} in \code{\link{make_design_data}} and by the \code{period} argument of
+\code{\link{get_Q}}, \code{\link{get_lim_ud}} and the plot methods.
+
+Each period boundary that falls between an animal's first and last sighting is inserted
+into that animal's track as an extra row with \code{cell = NA} and \code{quad = 1}, so the
+likelihood can switch rates at that time.
+}
+\examples{
+t0 <- as.POSIXct("2025-01-01", tz = "UTC")
+sightings <- data.frame(
+  id = c("A", "A", "A", "B", "B"),
+  timestamp = t0 + c(3, 40, 95, 10, 70) * 86400,   # seconds; 86400 = 1 day
+  cell = c(1, 2, 6, 9, 5)
+)
+proc <- process_data(sightings, cell_name = "cell", aug_timestamp = "1 month")
+proc
+get_periods(proc)
+}
+\seealso{
+\code{\link{get_periods}}, \code{\link{make_design_data}}, \code{\link{fit_mmpp}}
 }

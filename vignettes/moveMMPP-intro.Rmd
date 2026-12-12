@@ -57,7 +57,10 @@ names(r_cov) <- c("access", "habitat")
 
 Next we specify a multiplicative Hewitt-style CTMC model (`struc = "mult"`,
 `norm = TRUE`) with log links, simulate sightings for 8 individuals over 60
-days, and prepare the data for model fitting.
+days, and prepare the data for model fitting. `sim_mmpp()` works in days unless told
+otherwise (`time_unit = "hours"`, ...), so the rates in `Q` and `L` are per day. The unit
+travels with the data: `process_data()` picks it up, `fit_mmpp()` records it, and
+`predict_mmpp()` refuses data processed in a different unit.
 
 ```{r static-fit}
 ddl_sim <- make_design_data(cell_data = r_cov)
@@ -195,15 +198,26 @@ with one layer per period is a spatio-temporal covariate, a `data.frame` with
 `period` is a temporal (non-spatial) covariate, and a `data.frame` with `cell`
 and `period` is a spatio-temporal one. A single-layer `SpatRaster`, a
 `data.frame` without `period`, or any `time_covs` when there is only one period
-is an error. A `data.frame` component must cover every
-period and, if it has `cell`, every cell of `cell_data`.
+is an error.
+
+The period numbers are those created by `aug_timestamp`: period 1 is the
+period containing the first sighting, and `get_periods(proc_tv)` (below) lists
+each period's start and end date. Layer *k* of a `SpatRaster`, or the rows with
+`period == k` of a `data.frame`, give the covariate values for period *k*. A
+`data.frame` component needs one row per period (`period` = 1 to `np`) or, if
+it has a `cell` column, one row per cell and period, where `cell` is the
+`terra` cell number (1 at the top left, counting along rows) or, for `sf`
+polygons, the polygon id. Every period and cell of the model must have a
+non-missing value. A `SpatRaster` must have exactly one layer per period, which
+is why the stacks are cut to the number of periods observed below. See the
+section *Time-varying covariates* in `?make_design_data` for details.
 
 Each covariate in `cell_data` or `time_covs` becomes a column of the design
 data frames returned by
 `make_design_data()`, one per model component: `lambda` (detection rate) has one
 row per cell and period; `q_r` (residency, i.e. the rate of leaving a cell) has
-one row per cell; and `q_m` (movement, i.e. which neighbouring cell is moved to)
-has one row per possible move between neighbouring cells.
+one row per cell; and `q_m` (movement, i.e. which neighboring cell is moved to)
+has one row per possible move between neighboring cells.
 
 Because each row of `q_m` is a move from one cell to another, each covariate is
 added to `q_m` twice: once with its own name, giving its value in the cell moved
@@ -222,7 +236,8 @@ link to estimate such a term.
 ```{r tv-fit}
 aug_ts <- t0_tv + seq(0, max_time, length.out = np + 1L) * 86400
 proc_tv <- process_data(sim_tv$obs, cell_name = "cell", aug_timestamp = aug_ts)
-np_obs <- max(proc_tv$period)
+get_periods(proc_tv)
+np_obs <- nrow(get_periods(proc_tv))
 
 ddl_tv <- make_design_data(
   proc_tv, r_cov,

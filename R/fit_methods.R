@@ -12,6 +12,14 @@
 #' @param signif.stars Logical. Print significance stars in \code{print.summary.mmpp_fit}?
 #'   Defaults to \code{getOption("show.signif.stars")}.
 #' @param ... Additional objects (for \code{AIC}) or unused arguments.
+#' @return \code{coef}: named coefficient vector. \code{vcov}: its variance-covariance matrix.
+#'   \code{nobs}: number of sightings. \code{logLik}: a \code{"logLik"} object. \code{AIC}: a
+#'   number for one model, or a data frame with columns \code{df} and \code{AIC} for several
+#'   (with a warning if the models were fitted with different \code{time_unit}s, because the
+#'   log-likelihood of sighting times depends on the unit they are measured in).
+#'   \code{confint}: a matrix of lower and upper Wald limits. \code{summary}: an object of class
+#'   \code{"summary.mmpp_fit"}, which prints coefficient tables; its print method returns it
+#'   invisibly.
 #' @seealso \code{\link{fit_mmpp}}, \code{\link{plot.mmpp_fit}}, \code{\link{print.mmpp_fit}}
 #' @importFrom stats AIC coef confint logLik nobs vcov qnorm median na.omit printCoefmat
 NULL
@@ -82,6 +90,12 @@ AIC.mmpp_fit <- function(object, ..., k = 2) {
   nos <- stats::na.omit(nobs_vec)
   if (length(nos) > 1L && any(nos != nos[1L])) {
     warning("models are not all fitted to the same number of observations", call. = FALSE)
+  }
+  units <- unique(unlist(lapply(objs, \(o) o$data_list$time_unit)))
+  if (length(units) > 1L) {
+    warning("models were fitted with different time units (", paste(units, collapse = ", "),
+            "); their log-likelihoods, and so AICs, are not comparable. Process the data with the ",
+            "same process_data(time_unit = ) for every model.", call. = FALSE)
   }
   val <- data.frame(df = df, AIC = -2 * ll_val + k * df)
   cl <- match.call()

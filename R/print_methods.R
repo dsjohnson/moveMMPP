@@ -36,6 +36,10 @@ print.mmpp_fit <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
     sep = ""
   )
 
+  if (!is.null(dl$time_unit)) {
+    cat("  Time unit    : ", dl$time_unit, " (rates are per ", sub("s$", "", dl$time_unit), ")\n",
+        sep = "")
+  }
   cat("  Detection    : ", format_mmpp_mod(mp$lambda), "\n", sep = "")
   cat("  Residency    : ", format_mmpp_mod(mp$q_r), "\n", sep = "")
   cat("  Movement     : ", format_mmpp_mod(mp$q_m), "\n", sep = "")

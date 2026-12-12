@@ -3,7 +3,9 @@
 #'   prediction times using sparse forward-backward recursion in parallel across independent
 #'   inter-sighting blocks.
 #' @param fit A fitted model object produced by \code{\link{fit_mmpp}}.
-#' @param data Processed sighting data (the \code{data} passed to \code{\link{fit_mmpp}}).
+#' @param data Processed sighting data (the \code{data} passed to \code{\link{fit_mmpp}}). It
+#'   must have been processed with the same \code{time_unit} as the data used for the fit,
+#'   because the fitted rates are per that unit; a mismatch is an error.
 #' @param aux_timestamp Optional \code{POSIXct} vector of additional timestamps at which
 #'   smoothed state probabilities are desired. Each individual receives the auxiliary times
 #'   falling within its observation span.
@@ -34,8 +36,21 @@ predict_mmpp <- function(
   np <- dl$np
   if (is.null(nthreads)) nthreads <- dl$nthreads
 
+  # Rates in 'fit' are per dl$time_unit; elapsed times must be in the same unit. (Fits made before
+  # time_unit was recorded have none, and the unit of 'data' is then trusted.)
+  fit_unit <- dl$time_unit
   time_unit <- attr(data, "time_unit")
-  if (is.null(time_unit)) time_unit <- "days"
+  if (is.null(time_unit)) {
+    time_unit <- if (is.null(fit_unit)) "days" else fit_unit
+  } else {
+    time_unit <- check_time_unit(time_unit)
+    if (!is.null(fit_unit) && !identical(time_unit, fit_unit)) {
+      stop("'data' was processed with time_unit = \"", time_unit, "\" but the model was fitted to ",
+           "data processed with time_unit = \"", fit_unit, "\" (its rates are per ",
+           sub("s$", "", fit_unit), "). Re-run process_data(..., time_unit = \"", fit_unit,
+           "\") or pass the data used in fit_mmpp().", call. = FALSE)
+    }
+  }
   aug_times <- attr(data, "aug_times")
 
   cell_map <- dl$cell_map

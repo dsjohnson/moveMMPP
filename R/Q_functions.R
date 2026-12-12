@@ -1,10 +1,18 @@
 #' @title Get movement rate matrix from fitted moveMMPP object
+#' @description Returns the estimated rate matrix \eqn{Q} of the movement process: entry
+#'   \eqn{(i, j)} is the rate (per \code{time_unit} of \code{\link{process_data}}) of moving from
+#'   cell \eqn{i} to neighboring cell \eqn{j}, and the diagonal is minus the total rate of leaving
+#'   cell \eqn{i}. Rows and columns are in \code{cellx} order; \code{fit$data_list$cell_map}
+#'   gives the matching cell numbers or ids.
 #' @param fit A moveMMPP fitted model object from \code{\link{fit_mmpp}}.
-#' @param period Period index (1-based) when movement covariates are time-varying. Defaults
-#'   to \code{1L}.
+#' @param period Period number (see \code{\link{get_periods}}) when movement covariates are
+#'   time-varying; ignored otherwise. Defaults to \code{1L}.
 #' @param clip Logical. Apply model \code{clip} (if any)? Defaults to \code{TRUE}.
 #' @param sparse Logical. Should the matrix be returned in sparse format from the
 #'   \code{Matrix} package? Defaults to \code{TRUE}.
+#' @return An \code{ns x ns} matrix (\code{ns} = number of cells): a sparse \code{dgCMatrix} if
+#'   \code{sparse = TRUE}, otherwise a base matrix.
+#' @seealso \code{\link{get_lim_ud}}, \code{\link{fit_mmpp}}
 #' @author Devin S. Johnson
 #' @export
 get_Q <- function(fit, period = 1L, clip = TRUE, sparse = TRUE) {
@@ -40,12 +48,16 @@ get_L <- function(par, data_list) {
 }
 
 #' @title Get the limiting utilization distribution of the CTMC movement process
+#' @description The limiting (long-run) utilization distribution (UD) is the proportion of time
+#'   an animal would spend in each cell in the long run if the movement rates of the chosen period
+#'   applied indefinitely.
 #' @param fit A moveMMPP fitted model object from \code{\link{fit_mmpp}}.
 #' @param Q Optional rate matrix (used directly if \code{fit} is \code{NULL}).
-#' @param period Period index (1-based) when movement covariates are time-varying. Defaults
-#'   to \code{1L}.
+#' @param period Period number (see \code{\link{get_periods}}) when movement covariates are
+#'   time-varying; ignored otherwise. Defaults to \code{1L}.
 #' @param hpd Optional vector of probabilities for highest-probability-density columns (e.g.
-#'   \code{c(0.5, 0.95)}).
+#'   \code{c(0.5, 0.95)}). Column \code{hpd_95}, say, holds the UD value of the cells in the
+#'   smallest set of cells containing 95% of the UD, and \code{NA} for the other cells.
 #' @param clip Logical. Apply model \code{clip} (if any)? Defaults to \code{TRUE}.
 #' @param method \code{"lu"} (sparse solve of the deflated balance equations; see Details)
 #'   or \code{"closed"} (default for reversible \code{struc = "logistic"} models).
@@ -53,6 +65,11 @@ get_L <- function(par, data_list) {
 #'   by fixing \eqn{\pi_k = 1} for the state \eqn{k} with the largest exit rate and solving the
 #'   remaining \eqn{(n-1) \times (n-1)} sparse system, which is non-singular for an
 #'   irreducible \eqn{Q}, then normalising.
+#' @return With \code{fit}: a data frame of class \code{"mmpp_ud"} with one row per cell and
+#'   columns \code{cell}, \code{cellx}, the cell coordinates \code{x}, \code{y} (raster
+#'   \code{cell_data}), \code{ud} (sums to 1) and any \code{hpd_*} columns; \code{plot()} maps
+#'   it. With only \code{Q}: a numeric vector of UD values in the row order of \code{Q}.
+#' @seealso \code{\link{get_Q}}, \code{\link{plot.mmpp_ud}}
 #' @author Devin S. Johnson
 #' @importFrom Matrix diag solve t
 #' @export

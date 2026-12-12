@@ -280,7 +280,7 @@ test_that("time_covs rejects what it cannot align", {
   expect_error(make_design_data(fx$proc, fx$r_base,
                                 time_covs = expand.grid(cell = c(uc, 9999), period = seq_len(np),
                                                         depth = 1)),
-               "not in 'cell_data'")
+               "not a cell of 'cell_data'.*between 1 and 16")
 })
 
 test_that("time_covs is an error when there is only one period", {
@@ -290,4 +290,66 @@ test_that("time_covs is an error when there is only one period", {
                "only one period")
   expect_error(make_design_data(NULL, fx$r_base, time_covs = data.frame(period = 1, season = 2)),
                "only one period")
+})
+
+test_that("time_covs data.frames: masked cells and extra periods are ignored, gaps are explained", {
+  fx <- make_tv_fixture()
+  np <- fx$np
+  # mask out cell 16 (no sightings there in the fixture unless it is sighted)
+  sighted <- unique(fx$proc$cell[!is.na(fx$proc$cell)])
+  drop <- setdiff(seq_len(fx$nc), sighted)[1]
+  skip_if(is.na(drop))
+  m <- terra::setValues(fx$r, 1)
+  m[drop] <- NA
+  front <- expand.grid(cell = seq_len(fx$nc), period = seq_len(np + 2))  # 2 extra periods
+  front$front_dist <- front$cell + 100 * front$period
+  ddl <- make_design_data(fx$proc, fx$r_base, rast_mask = m, dynamic_q = TRUE, time_covs = front)
+  expect_false(drop %in% ddl$lambda$cell)
+  expect_equal(ddl$q_r$front_dist, ddl$q_r$cell + 100 * ddl$q_r$period)
+  expect_equal(ddl$lambda$front_dist, ddl$lambda$cell + 100 * ddl$lambda$period)
+  expect_true(all(ddl$lambda$period <= np))
+
+  # NA values are an error that names the cell and period
+  front2 <- expand.grid(cell = seq_len(fx$nc), period = seq_len(np))
+  front2$v <- 1
+  front2$v[front2$cell == sighted[1] & front2$period == 2] <- NA
+  expect_error(make_design_data(fx$proc, fx$r_base, time_covs = front2), "missing \\(NA\\)")
+  # ... also in a period-only data.frame
+  expect_error(make_design_data(fx$proc, fx$r_base,
+                                time_covs = data.frame(period = seq_len(np), effort = c(1, NA, 3))),
+               "missing \\(NA\\)")
+  # ... and in a raster cell that is part of the model
+  sst <- fx$sst
+  sst[[2]][sighted[1]] <- NA
+  expect_error(make_design_data(fx$proc, fx$r_base, time_covs = list(sst = sst)),
+               "rast_mask")
+  # period given as dates rather than period numbers
+  bad <- data.frame(period = as.POSIXct("2025-01-01", tz = "UTC") + (0:2) * 864000, effort = 1:3)
+  expect_error(make_design_data(fx$proc, fx$r_base, time_covs = bad), "get_periods")
+  # a name that make_design_data() adds itself
+  expect_error(make_design_data(fx$proc, fx$r_base,
+                                time_covs = data.frame(period = seq_len(np), timestamp = 1)),
+               "Rename the column")
+  # character covariates are allowed (treated as factors in formulas)
+  ddl2 <- make_design_data(fx$proc, fx$r_base, dynamic_q = TRUE,
+                           time_covs = data.frame(period = seq_len(np), season = c("a", "b", "a")))
+  expect_equal(as.character(ddl2$lambda$season), c("a", "b", "a")[ddl2$lambda$period])
+})
+
+test_that("get_periods() reports the period dates and sighting counts", {
+  t0 <- as.POSIXct("2025-01-01", tz = "UTC")
+  s <- data.frame(id = c(1, 1, 1, 2, 2), timestamp = t0 + c(3, 40, 95, 10, 70) * 86400,
+                  cell = c(1, 2, 6, 9, 5))
+  proc <- process_data(s, cell_name = "cell", aug_timestamp = "1 month")
+  gp <- get_periods(proc)
+  expect_equal(gp$period, 1:4)
+  expect_equal(format(gp$start, "%Y-%m-%d"), c("2025-01-01", "2025-02-01", "2025-03-01", "2025-04-01"))
+  expect_equal(format(gp$end, "%Y-%m-%d"), c("2025-02-01", "2025-03-01", "2025-04-01", "2025-05-01"))
+  expect_equal(gp$n_sightings, c(2L, 1L, 1L, 1L))
+  # agrees with the period numbers used by make_design_data
+  expect_equal(nrow(gp), max(proc$period))
+  # no aug_timestamp: a single period
+  gp1 <- get_periods(process_data(s, cell_name = "cell"))
+  expect_equal(nrow(gp1), 1L)
+  expect_equal(gp1$n_sightings, 5L)
 })

@@ -18,7 +18,9 @@ predict_mmpp(
 \arguments{
 \item{fit}{A fitted model object produced by \code{\link{fit_mmpp}}.}
 
-\item{data}{Processed sighting data (the \code{data} passed to \code{\link{fit_mmpp}}).}
+\item{data}{Processed sighting data (the \code{data} passed to \code{\link{fit_mmpp}}). It
+must have been processed with the same \code{time_unit} as the data used for the fit,
+because the fitted rates are per that unit; a mismatch is an error.}
 
 \item{aux_timestamp}{Optional \code{POSIXct} vector of additional timestamps at which
 smoothed state probabilities are desired. Each individual receives the auxiliary times

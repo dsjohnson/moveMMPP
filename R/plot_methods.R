@@ -99,16 +99,16 @@ plot.mmpp_fit <- function(
     if (p_idx < 1L || p_idx > np_l) stop("'period' out of range [1, ", np_l, "].", call. = FALSE)
     L_mat <- get_L(x$par, dl)
     vals <- as.numeric(L_mat[, p_idx])
-    base_label <- "Detection rate"
+    base_label <- paste0("Detection rate", unit_lab(dl$time_unit, "per "))
   } else {
     Q <- get_Q(x, period = period, clip = clip)
     leaving_rate <- -as.numeric(Matrix::diag(Q))
     if (what == "residence") {
       vals <- ifelse(leaving_rate > 0, 1 / leaving_rate, NA_real_)
-      base_label <- "E[residence]"
+      base_label <- paste0("E[residence]", unit_lab(x$data_list$time_unit, ""))
     } else {
       vals <- leaving_rate
-      base_label <- "Leaving rate"
+      base_label <- paste0("Leaving rate", unit_lab(x$data_list$time_unit, "per "))
     }
   }
 

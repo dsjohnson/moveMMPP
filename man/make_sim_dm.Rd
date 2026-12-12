@@ -7,13 +7,25 @@
 make_sim_dm(ddl, model_parameters = mmpp_control())
 }
 \arguments{
-\item{ddl}{Design data list created from \code{\link[moveMMPP]{make_design_data}}.}
+\item{ddl}{Design data list created by \code{\link{make_design_data}}, usually with
+\code{sighting_data = NULL}.}
 
-\item{model_parameters}{Model formula for the detection and movement portions of the MMPP
-model.}
+\item{model_parameters}{Model specification from \code{\link{mmpp_control}}.}
+}
+\value{
+A list of model matrices (\code{X_l}, \code{X_q_r}, \code{X_q_m}), the index
+\code{par_map} of each component's coefficients, and cell and period bookkeeping used by
+\code{\link{make_sim_par}}. \code{colnames(X_l)} etc. give the order in which coefficients
+must be supplied to \code{\link{make_sim_par}}.
 }
 \description{
-Create model data necessary for MMPP simulation
+First of three steps to simulate data: \code{make_sim_dm} builds the model
+matrices, \code{\link{make_sim_par}} turns chosen coefficient values into rates, and
+\code{\link{sim_mmpp}} simulates movement paths and sightings from them.
+}
+\seealso{
+\code{\link{make_sim_par}}, \code{\link{sim_mmpp}}, and the example in
+\code{\link{fit_mmpp}}
 }
 \author{
 Devin S. Johnson

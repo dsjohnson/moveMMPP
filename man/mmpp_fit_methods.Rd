@@ -52,6 +52,16 @@
 \item{signif.stars}{Logical. Print significance stars in \code{print.summary.mmpp_fit}?
 Defaults to \code{getOption("show.signif.stars")}.}
 }
+\value{
+\code{coef}: named coefficient vector. \code{vcov}: its variance-covariance matrix.
+\code{nobs}: number of sightings. \code{logLik}: a \code{"logLik"} object. \code{AIC}: a
+number for one model, or a data frame with columns \code{df} and \code{AIC} for several
+(with a warning if the models were fitted with different \code{time_unit}s, because the
+log-likelihood of sighting times depends on the unit they are measured in).
+\code{confint}: a matrix of lower and upper Wald limits. \code{summary}: an object of class
+\code{"summary.mmpp_fit"}, which prints coefficient tables; its print method returns it
+invisibly.
+}
 \description{
 Standard model summary and extractor methods for objects of class
 \code{"mmpp_fit"} returned by \code{\link{fit_mmpp}}.

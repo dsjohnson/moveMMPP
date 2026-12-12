@@ -46,12 +46,16 @@ extract_linpreds <- function(par, data_list) {
 }
 
 #' @title Evaluate movement MMPP -2 log-likelihood
-#' @param par Parameter vector
-#' @param data_list List of required data objects to evaluate likelihood (from
-#'   \code{\link{fit_mmpp}}).
+#' @param par Parameter vector, in the order of \code{fit$par}.
+#' @param data_list List of required data objects to evaluate likelihood: the
+#'   \code{data_list} element of a \code{\link{fit_mmpp}} object (\code{fit = FALSE} gives one
+#'   without fitting).
 #' @param by_id Logical. Return per-individual -2 log-likelihoods instead of their sum?
 #' @param debug For developers only, leave in the default setting.
 #' @param ... Extra wiggle room for ignored arguments.
+#' @return The -2 log-likelihood (a number, or a vector with one value per animal if
+#'   \code{by_id = TRUE}), with attribute \code{zero_obs} if any sighting has zero predicted
+#'   probability.
 #' @author Devin S. Johnson, Brett T. McClintock
 #' @export
 mmpp_ll <- function(par, data_list, by_id = FALSE, debug = 0, ...) {
